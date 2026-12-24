@@ -1,0 +1,228 @@
+.themeOptions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--tint);
+  margin: -3px 0 5px;
+}
+.themeOptions button {
+  border-radius: 9px;
+  min-height: 38px;
+  color: var(--muted);
+  font-size: 14px;
+  gap: 6px;
+}
+.themeOptions button:hover {
+  color: var(--green);
+}
+.themeOptions [aria-pressed="true"] {
+  color: var(--green);
+  background: var(--paper);
+  box-shadow: 0 1px 5px #0b241b1f;
+}
+.themeOptions svg {
+  width: 16px;
+}
+.themeToggle {
+  color: var(--green);
+}
+.themeToggle svg {
+  width: 20px;
+  height: 20px;
+}
+.leg,
+.modegrid button {
+  --mode: var(--day-mode);
+}
+@media (max-width: 1050px) {
+  .sync {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .headTools {
+    gap: 6px;
+  }
+  header > small {
+    font-size: 11px;
+    line-height: 1.15;
+    text-align: center;
+  }
+  .themeOptions button {
+    font-size: 13px;
+    gap: 4px;
+  }
+}
+@media (max-width: 360px) {
+  header {
+    padding-inline: 9px;
+    gap: 6px;
+  }
+  .headTools {
+    gap: 3px;
+  }
+  header > small {
+    display: none;
+  }
+  .headTools .primary,
+  .headTools .outline {
+    padding-inline: 8px;
+  }
+  .themeOptions button {
+    flex-direction: column;
+    min-height: 50px;
+  }
+}
+
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #101e20;
+    --ink: #f0f3e9;
+    --green: #88dbc1;
+    --dark: #b9f2dc;
+    --orange: #ff9869;
+    --muted: #afc2be;
+    --tint: #203b39;
+    --edge: #304446;
+    --surface: #1b2e31;
+    --outline: #436061;
+    --shadow: 0 2px 4px #050e1438, 0 6px 22px #030e1838;
+  }
+  [data-theme="dark"] {
+    & .primary,
+    & .daytabs button[aria-pressed="true"],
+    & .station b,
+    & .mapmarker b,
+    & .albumGrid span,
+    & .toast {
+      color: #0d2925;
+    }
+    & .outline,
+    & .file {
+      border-color: var(--outline);
+    }
+    & .soft:hover,
+    & .station:hover,
+    & .tools button:hover {
+      background: #2a4643;
+    }
+    & .circle {
+      background: var(--tint);
+    }
+    & aside {
+      scrollbar-color: var(--outline) transparent;
+      box-shadow: 4px 0 22px #030d1638;
+    }
+    & .demo {
+      color: #ffca9e;
+      background: #392e26;
+    }
+    & .timeline:before {
+      border-color: var(--outline);
+    }
+    & .station > svg,
+    & .distance svg,
+    & .field svg {
+      color: var(--muted);
+    }
+    & .leg,
+    & .modegrid button {
+      --mode: var(--night-mode);
+    }
+    & .leg {
+      color: var(--mode);
+      background: color-mix(in srgb, var(--mode) 11%, var(--paper));
+    }
+    & .leg:hover {
+      background: color-mix(in srgb, var(--mode) 20%, var(--paper));
+    }
+    & .modegrid button[aria-pressed="true"][style] {
+      color: #0d1e22;
+      background: var(--mode);
+    }
+    & .postcard {
+      border-color: var(--outline);
+    }
+    & .add {
+      border-color: #577775;
+    }
+    & .mapArea {
+      background: #21343a;
+    }
+    & .geolabels span {
+      color: #c0cec9;
+      text-shadow:
+        0 1px 3px #09181c,
+        0 0 3px #09181c;
+    }
+    & .geolabels span:before {
+      background: #a7bbb8;
+      box-shadow: 0 0 0 1px #192a2e;
+    }
+    & .mapmarker span,
+    & .tools > button,
+    & .tools > div,
+    & .mapfoot,
+    & .mapSearch .field {
+      background: #132427;
+      box-shadow:
+        0 0 0 1px #bbffef1c,
+        var(--shadow);
+    }
+    & .mapmarker.active span {
+      background: #163d36;
+      box-shadow:
+        0 0 0 1px #90e5c67a,
+        var(--shadow);
+    }
+    & .mapmarker.active b,
+    & .mapmarker:hover b {
+      box-shadow:
+        0 0 0 5px #ff935640,
+        0 3px 10px #030c18a6;
+    }
+    & .tools button,
+    & label {
+      color: var(--ink);
+    }
+    & .source,
+    & .credits {
+      background: #0d1c1eed;
+      color: var(--muted);
+    }
+    & .field,
+    & input:not(.field input),
+    & select,
+    & textarea {
+      background-color: var(--surface);
+      border-color: var(--outline);
+    }
+    & ::placeholder {
+      color: #a1b6b4;
+      opacity: 1;
+    }
+    & .field:focus-within {
+      box-shadow: 0 0 0 2px var(--green);
+    }
+    & dialog {
+      box-shadow:
+        0 0 0 1px var(--edge),
+        0 24px 96px #010b10a6;
+    }
+    & dialog::backdrop {
+      background: #020b1199;
+    }
+    & .danger {
+      color: #ffa08b;
+    }
+    & .ticket,
+    & .cloudbox,
+    & .notes,
+    & .daytabs button:not([aria-pressed="true"]) {
+      background: var(--surface);
+    }
+  }
+}

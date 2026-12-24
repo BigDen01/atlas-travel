@@ -1,3 +1,4 @@
+import { modeStyle } from "./theme";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   X,
@@ -23,7 +24,6 @@ import {
 } from "lucide-react";
 import {
   modes,
-  colors,
   uid,
   fmt,
   dateAt,
@@ -366,7 +366,7 @@ export function Transport({
         <button
           type="button"
           key={m}
-          style={{ "--mode": colors[m] } as React.CSSProperties}
+          style={modeStyle(m)}
           aria-pressed={value === m}
           onClick={() => change(m)}
         >

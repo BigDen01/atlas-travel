@@ -5,6 +5,8 @@ import maplibregl, {
   type StyleSpecification,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { mapTheme } from "./mapTheme";
+import { nightColors } from "./theme";
 import {
   Plus,
   Minus,
@@ -142,6 +144,7 @@ export function useLines(stops: Stop[], world?: Trip[]) {
   });
 }
 type Props = {
+  dark: boolean;
   stops: Stop[];
   lines: Line[];
   tracks: Track[];
@@ -156,6 +159,11 @@ type Props = {
 };
 export default function AtlasMap(props: Props) {
   const { stops, lines, tracks, selected, world, focus } = props;
+  const palette = props.dark ? nightColors : colors;
+  const applyTheme = useRef<((dark: boolean) => void) | undefined>(undefined);
+  useEffect(() => {
+    applyTheme.current?.(props.dark);
+  }, [props.dark]);
   const wrap = useRef<HTMLDivElement>(null),
     map = useRef<GLMap | null>(null),
     ref = useRef(props);
@@ -288,6 +296,8 @@ export default function AtlasMap(props: Props) {
           "line-dasharray": [1, 2],
         },
       });
+      applyTheme.current = mapTheme(m);
+      applyTheme.current(ref.current.dark);
       update((n) => n + 1);
     });
     let frame = 0;
@@ -327,6 +337,7 @@ export default function AtlasMap(props: Props) {
       cancelAnimationFrame(frame);
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", online);
+      applyTheme.current = undefined;
       map.current = null;
       m.remove();
     };
@@ -363,7 +374,7 @@ export default function AtlasMap(props: Props) {
       type: "FeatureCollection",
       features: paths.map((l) => ({
         type: "Feature",
-        properties: { kind: l.kind, color: colors[l.mode] },
+        properties: { kind: l.kind, color: palette[l.mode] },
         geometry: { type: "LineString", coordinates: l.path },
       })),
     });
@@ -389,7 +400,7 @@ export default function AtlasMap(props: Props) {
     });
     if (focus) {
       pins.push(
-        new maplibregl.Marker({ color: "#125448" })
+        new maplibregl.Marker({ color: props.dark ? "#88dbc1" : "#125448" })
           .setLngLat(focus.xy)
           .addTo(m),
       );
@@ -414,6 +425,7 @@ export default function AtlasMap(props: Props) {
     };
   }, [
     epoch,
+    palette,
     extent,
     selected,
     JSON.stringify(lines),
@@ -564,13 +576,13 @@ export default function AtlasMap(props: Props) {
             .filter((mode) => lines.some((l) => l.mode === mode))
             .map((mode) => (
               <span key={mode}>
-                <i style={{ background: colors[mode] }} />
+                <i style={{ background: palette[mode] }} />
                 {mode}
               </span>
             ))}
           {!!tracks.length && (
             <span>
-              <i style={{ background: colors.GPS }} />
+              <i style={{ background: palette.GPS }} />
               GPS
             </span>
           )}

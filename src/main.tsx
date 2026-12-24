@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Moon,
+  Sun,
+  Monitor,
   ArrowLeft,
   ArrowDown,
   ArrowUp,
@@ -49,7 +52,6 @@ import {
   Mountain,
 } from "lucide-react";
 import {
-  colors,
   type Trip,
   type Entry,
   type Stop,
@@ -92,6 +94,8 @@ import "@fontsource/figtree/latin-700.css";
 import "@fontsource/lora/latin-500.css";
 import "@fontsource/lora/latin-600.css";
 import "./style.css";
+import "./theme.css";
+import { useTheme, modeStyle } from "./theme";
 type Page = "trip" | "journal" | "world";
 type Modal =
   | "library"
@@ -139,6 +143,7 @@ function download(t: Trip) {
   setTimeout(() => URL.revokeObjectURL(uri), 3000);
 }
 function App() {
+  const theme = useTheme();
   const lib = useAtlas(),
     {
       trip: t,
@@ -674,11 +679,7 @@ function App() {
                         {i > 0 && (
                           <button
                             className="leg"
-                            style={
-                              {
-                                "--mode": colors[s.mode],
-                              } as React.CSSProperties
-                            }
+                            style={modeStyle(s.mode)}
                             onClick={() => editLeg(i)}
                           >
                             <Travel mode={s.mode} />
@@ -1292,6 +1293,25 @@ function App() {
       heading = "Settings";
       body = (
         <div className="stack">
+          <h3>Appearance</h3>
+          <div className="themeOptions" role="group" aria-label="Appearance">
+            {(
+              [
+                ["light", "Light", Sun],
+                ["dark", "Dark", Moon],
+                ["system", "System", Monitor],
+              ] as const
+            ).map(([option, name, Icon]) => (
+              <button
+                key={option}
+                aria-pressed={theme.choice === option}
+                onClick={() => theme.choose(option)}
+              >
+                <Icon />
+                {name}
+              </button>
+            ))}
+          </div>
           <h3>
             <Cloud /> Atlas Cloud
           </h3>
@@ -1427,6 +1447,18 @@ function App() {
               {online ? <CheckCircle2 /> : <CloudOff />}
               {online ? lib.status : "Offline"}
             </span>
+            <button
+              className="icon themeToggle"
+              aria-label={
+                theme.dark ? "Switch to light mode" : "Switch to dark mode"
+              }
+              title={
+                theme.dark ? "Switch to light mode" : "Switch to dark mode"
+              }
+              onClick={() => theme.choose(theme.dark ? "light" : "dark")}
+            >
+              {theme.dark ? <Sun /> : <Moon />}
+            </button>
             {owner ? (
               <>
                 {world ? (
@@ -1460,6 +1492,7 @@ function App() {
           <aside ref={scroller}>{side}</aside>
           <section className="mapArea" aria-label="Trip map">
             <AtlasMap
+              dark={theme.dark}
               stops={stops}
               selected={index}
               lines={lines}

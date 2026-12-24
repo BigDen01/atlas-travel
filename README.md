@@ -4,6 +4,10 @@
 
 Plan a journey on a map, keep a travel journal and share an itinerary. Atlas is a single-owner, noncommercial web app. The public build can work entirely in a browser. People using separate browsers have separate local copies and no access to the owner's data. A private Supabase project enables sync and live links.
 
+## Appearance
+
+Use the moon or sun in the header to switch themes. **Settings → Appearance** also lets you choose **System** to follow your device (the default). The choice stays in this browser and works offline. Printed itineraries, PDF maps and downloadable travel wraps keep the light paper palette.
+
 ## Plan a trip
 
 1. Choose **Start your own** on the sample trip, or **My trips → New trip**. Name the trip, optionally choose dates, and search for the starting city.
