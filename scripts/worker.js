@@ -2,7 +2,9 @@ self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
       .open(version)
-      .then((c) => c.addAll(files))
+      .then((c) =>
+        c.addAll(files.map((path) => new Request(path, { cache: "reload" }))),
+      )
       .then(() => self.skipWaiting()),
   ),
 );
@@ -30,6 +32,21 @@ self.addEventListener("fetch", (e) => {
       ? new URL("index.html", self.registration.scope).href
       : req.url;
   e.respondWith(
-    caches.open(version).then(async (c) => (await c.match(key)) || fetch(req)),
+    (async () => {
+      const cache = await caches.open(version);
+      if (req.mode === "navigate") {
+        // Always try the latest shell. Never send invitation fragments or login codes in a cache lookup.
+        try {
+          const response = await fetch(key, {
+            cache: "no-store",
+            signal: AbortSignal.timeout(3200),
+          });
+          if (response.ok) return response;
+        } catch {
+          // The precached shell and versioned modules still work offline.
+        }
+      }
+      return (await cache.match(key)) || fetch(req);
+    })(),
   );
 });

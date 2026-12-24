@@ -11,6 +11,7 @@ const files = readdirSync("docs", { recursive: true, withFileTypes: true })
   );
 const hash = createHash("sha256");
 for (const name of files) hash.update(readFileSync("docs/" + name));
+hash.update(readFileSync("scripts/worker.js"));
 const name = "atlas-trip-" + hash.digest("hex").slice(0, 12);
 writeFileSync("docs/.nojekyll", "");
 writeFileSync(
