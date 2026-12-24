@@ -7,11 +7,22 @@ Plan a journey on a map, keep a travel journal and share an itinerary. Atlas is 
 ## Plan a trip
 
 1. Choose **Start your own** on the sample trip, or **My trips → New trip**. Name the trip, optionally choose dates, and search for the starting city.
-2. Choose **Add stop**, search on the map, or click a location to drop a pin. Use **Search more places online** for stations, street addresses, and landmarks. Set the number of nights and transport mode.
+2. Choose **Add stop**, search on the map, or click a location to drop a pin. Use **Search more places online** for stations, street addresses, and landmarks. Choose **Same day** to keep the next stop on the same day. A one-night stay moves the next stop to the following day. Set this on your starting point as well. Editing a stop updates day numbers across the trip. Choose a transport mode for each leg.
 3. Select the transport label between stops. Choose a date and **Search departures** or **Calculate route**. Select an option to replace the estimate. Check travel dates with the operator. Departure times use the origin time zone when known. Changing the trip start clears selected departures. Recheck tickets after moving stops or changing the number of nights.
 4. Select a stop to plan days, save ideas, reorder stops, and add notes. **Journal** accepts private text and compressed images. In **Trip options** (the three dots), choose **Mark trip complete** to add it to **My world**.
 5. Check **Settings** for offline availability after the first online load. Install from your browser menu, or use Safari’s **Share → Add to Home Screen**. Stored trips, the overview map, rail estimates and journal work offline. Street detail, online searches and remote collaboration require internet. Reopen Atlas online to sync.
 6. **Trip options → Export private backup** saves a JSON file with private data, photos and imported tracks. Keep it safe. Use **My trips → Import Atlas backup** to restore a separate copy. Export before changing browsers or clearing site data. Browser storage can be evicted. Signing out retains local copies, so use a trusted device.
+
+## Travel wrap
+
+**My world** shows routes across planned and completed trips. Filter to completed trips or include all. Select the postcard to enlarge it. **Download PNG** saves a 2000 × 1500 image with trip totals, visited places and a color key for transport. Route lengths are approximate. GPS traces are optional overlays and excluded from route distance. Keep them turned off if you do not want to disclose your path. The unedited sample is excluded once you have a personal trip.
+
+## Photos
+
+Open **Photos & shared album** from a trip or the journal. Choose up to 20 photos at a time from the device or journal. Atlas makes compressed JPEG copies up to 1280 pixels on the longest side. Keep the originals separately.
+
+- **Save to synced folder** writes the selected copies to a directory you pick in a supported desktop browser. Select a shared Google Drive or OneDrive folder synced to the computer. The desktop client handles upload. On compatible devices, **Share to app** uses the system share sheet. **Download ZIP** works without either feature.
+- **Upload to shared album** stores photos in a separate private Supabase table for a synced trip. The owner and editor link holders can upload. Everyone with a live trip link can see and download album photos. Only the owner can remove them. Refresh the album to see new contributions. Each album holds up to 100 photos, subject to available project storage. Photos are loaded six at a time. Deleting a cloud trip deletes its album. Album copies are separate from journal photos and excluded from trip backup files. Disabling a link stops future access through that link. Other people may already have copies.
 
 ## Share
 
@@ -27,14 +38,14 @@ Use Node.js 22.12 or newer and npm. Run `npm ci`, then `npm run dev`. Run `npm t
 
 Use a new Supabase Free project. Avoid paid upgrades and turn off public signups in **Authentication**. Create exactly one confirmed user for the owner in **Authentication → Users**, using a unique password. Run [setup.sql](supabase/setup.sql) once in that project's SQL editor. It binds the application to that user. No other user can create cloud trips. The private schema must stay outside the exposed schemas.
 
-Create a local **.env.local** with the Supabase project URL and its browser-safe publishable key.
+Set the Auth Site URL to the exact published address, including the trailing slash. The built-in email service must be able to reach your owner address. Create a local **.env.production.local** with the Supabase project URL and its browser-safe publishable key.
 
 ```
 VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
 VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
 ```
 
-Never put a secret or service-role key in a Vite variable. Build and publish again. Open **Settings**, sign in on each trusted device, and check **Synced**. Existing local trips upload on sign-in. The sample stays local until edited. For a live test, use a fictional trip, open a viewer link in another browser, edit through a separate editor link, then disable both. Verify a private note never appears in the shared view. Photos are stored as compressed images in the database with trip records. Free project storage is finite, so keep images small, export backups, and monitor usage in Supabase. Inactive free projects can pause. Restore them in the Supabase dashboard if links stop updating.
+Never put a secret or service-role key in a Vite variable. Build and publish again. Open **Settings**, enter the owner email, choose **Email sign-in link**, then open the link in the same browser and profile that requested it. Check **Synced**. Existing local trips upload on sign-in. The sample stays local until edited. For a live test, use a fictional trip, open a viewer link in another browser, edit through a separate editor link, then disable both. Verify a private note never appears in the shared view. Photos are stored as compressed images in the database with trip records. Free project storage is finite, so keep images small, export backups, and monitor usage in Supabase. Inactive free projects can pause. Restore them in the Supabase dashboard if links stop updating.
 
 ## Recording
 
@@ -48,8 +59,8 @@ The function accepts only location uploads using a revocable trip-specific devic
 
 ## Data and limitations
 
-- The bundled overview, rail graph, rivers and places come from [Natural Earth](https://www.naturalearthdata.com/) and [world-atlas](https://github.com/topojson/world-atlas). To refresh local rail, river and city data, run `node scripts/data.mjs` in a clean checkout. The estimated rail path follows a generalized European network and can differ from the route in service. Unsupported connections use an approximate line. Flight arcs are illustrative.
+- The bundled overview, rail graph, rivers and places come from [Natural Earth](https://www.naturalearthdata.com/) and [world-atlas](https://github.com/topojson/world-atlas). To refresh local rail, river and city data, run `node scripts/data.mjs` in a clean checkout. The estimated rail path follows a generalized European network and can differ from the route in service. Unsupported connections use an approximate line. Flight arcs are illustrative. For flights, choose a departure and arrival airport, check availability on Google Flights and save an airport route. Nearby airports are suggestions based on distance and size. To refresh the directory, download airports.csv from [OurAirports](https://ourairports.com/data/) and run `python scripts/airports.py path/to/airports.csv`.
 - [OpenFreeMap](https://openfreemap.org/) and [OpenMapTiles](https://openmaptiles.org/) provide online street detail from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Atlas saves its own overview for offline use.
 - Online place and transit queries use [Transitous](https://transitous.org/api/) and its [data sources](https://transitous.org/sources/). Searches disclose the requested places, dates or coordinates to the provider. Respect its policy, attribution, light usage, open-source and noncommercial requirements. Provide contact details on your fork. No service has guaranteed coverage. Estimated, scheduled, and GPS paths serve different purposes.
-- There is no paid fare feed. Check current prices and availability on provider sites. Links to flight searches and ticket sellers open outside Atlas. Reservations are never made by Atlas.
+- Atlas requests published fare products with each timetable search. It displays simple fares when the feed provides them and skips ambiguous combinations. These are published fares, with no live inventory guarantee. There is no paid fare feed. Check current prices and availability on provider sites. Links to flight searches and ticket sellers open outside Atlas. Reservations are never made by Atlas.
 - Code is MIT licensed. Data and third-party services have separate terms. Figtree and Lora are included under the SIL Open Font License in the public directory.

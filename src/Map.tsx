@@ -14,7 +14,16 @@ import {
   MapPinned,
   Compass,
 } from "lucide-react";
-import { type Trip, type XY, type Place, type Stop, type Track } from "./model";
+import {
+  colors,
+  modes,
+  type Mode,
+  type Trip,
+  type XY,
+  type Place,
+  type Stop,
+  type Track,
+} from "./model";
 import { arc, cityData } from "./services";
 
 const empty = () => ({ type: "FeatureCollection" as const, features: [] });
@@ -85,17 +94,22 @@ async function details(m: GLMap) {
   );
 }
 export type Line = {
+  mode: Mode | "GPS";
+  pending?: boolean;
   path: XY[];
   kind: "track" | "approx" | "rail" | "route" | "air";
 };
-export function useLines(stops: Stop[]) {
+export function useLines(stops: Stop[], world?: Trip[]) {
   const [rails, setRails] = useState<{
     signature: string;
     paths: (XY[] | null)[];
   }>({ signature: "", paths: [] });
+  const pairs = (world ? world.map((t) => t.stops) : [stops]).flatMap((group) =>
+    group.slice(1).map((s, i) => ({ s, a: group[i].xy, b: s.xy })),
+  );
   const signature = JSON.stringify(
-    stops.map((s, i) =>
-      i && !s.journey && s.mode === "Train" ? [stops[i - 1].xy, s.xy] : null,
+    pairs.map(({ s, a, b }) =>
+      !s.journey?.path.length && s.mode === "Train" ? [a, b] : null,
     ),
   );
   useEffect(() => {
@@ -111,14 +125,20 @@ export function useLines(stops: Stop[]) {
     w.postMessage({ id: signature, legs });
     return () => w.terminate();
   }, [signature]);
-  return stops.slice(1).map((s, i): Line => {
-    const a = stops[i].xy,
-      b = s.xy;
-    if (s.journey?.path.length) return { path: s.journey.path, kind: "route" };
-    if (s.mode === "Flight") return { path: arc(a, b), kind: "air" };
-    if (rails.signature === signature && rails.paths[i + 1])
-      return { path: rails.paths[i + 1]!, kind: "rail" };
-    return { path: [a, b], kind: "approx" };
+  return pairs.map(({ s, a, b }, i): Line => {
+    const mode = s.mode;
+    if (s.journey?.path.length)
+      return {
+        mode,
+        path: s.journey.path,
+        kind: mode === "Flight" ? "air" : "route",
+      };
+    if (mode === "Flight") return { mode, path: arc(a, b), kind: "air" };
+    if (mode === "Train" && rails.signature !== signature)
+      return { mode, path: [a, b], kind: "approx", pending: true };
+    if (rails.signature === signature && rails.paths[i])
+      return { mode, path: rails.paths[i]!, kind: "rail" };
+    return { mode, path: [a, b], kind: "approx" };
   });
 }
 type Props = {
@@ -154,6 +174,8 @@ export default function AtlasMap(props: Props) {
     const points = (world ? world.flatMap((t) => t.stops) : stops).map(
       (s) => s.xy,
     );
+    for (const line of ref.current.lines)
+      for (const p of line.path) points.push(p);
     for (const t of tracks)
       for (const p of t.parts)
         points.push(
@@ -249,10 +271,7 @@ export default function AtlasMap(props: Props) {
           source: "travel",
           layout: { "line-join": "round", "line-cap": "round" },
           paint: {
-            "line-color":
-              key === "halo"
-                ? color
-                : ["match", ["get", "kind"], "track", "#096452", color],
+            "line-color": key === "halo" ? color : ["get", "color"],
             "line-width": size,
             "line-opacity": key === "halo" ? 0.92 : 1,
           },
@@ -328,6 +347,7 @@ export default function AtlasMap(props: Props) {
     locations.map((l) => l.xy),
     tracks.map((t) => t.id),
     !!world,
+    lines.map((l) => l.path.length),
   ]);
   useEffect(() => {
     fit(map.current, false);
@@ -335,24 +355,15 @@ export default function AtlasMap(props: Props) {
   useEffect(() => {
     const m = map.current;
     if (!m || !epoch) return;
-    const paths: Line[] = world
-      ? world.flatMap((t) =>
-          t.stops
-            .slice(1)
-            .map((s, i): Line => ({
-              path: s.journey?.path || [t.stops[i].xy, s.xy],
-              kind: s.journey ? "route" : "approx",
-            })),
-        )
-      : lines.slice();
+    const paths = lines.slice();
     for (const t of tracks)
       for (const path of t.parts)
-        if (path.length > 1) paths.push({ path, kind: "track" });
+        if (path.length > 1) paths.push({ path, kind: "track", mode: "GPS" });
     (m.getSource("travel") as GeoJSONSource)?.setData({
       type: "FeatureCollection",
       features: paths.map((l) => ({
         type: "Feature",
-        properties: { kind: l.kind },
+        properties: { kind: l.kind, color: colors[l.mode] },
         geometry: { type: "LineString", coordinates: l.path },
       })),
     });
@@ -547,24 +558,30 @@ export default function AtlasMap(props: Props) {
           © OpenStreetMap
         </a>
       </div>
-      <div className="mapfoot">
-        <span>
-          <i />
-          {world
-            ? "Trips"
-            : lines.some((x) => x.kind === "rail")
-              ? "Estimated rail path"
-              : lines.some((x) => x.kind === "approx" || x.kind === "air")
-                ? "Approximate"
-                : "Route"}
-        </span>
-        {!!tracks.length && (
-          <span>
-            <i className="gps" />
-            GPS
-          </span>
-        )}
-      </div>
+      {(lines.length > 0 || tracks.length > 0) && (
+        <div className="mapfoot" aria-label="Route legend">
+          {modes
+            .filter((mode) => lines.some((l) => l.mode === mode))
+            .map((mode) => (
+              <span key={mode}>
+                <i style={{ background: colors[mode] }} />
+                {mode}
+              </span>
+            ))}
+          {!!tracks.length && (
+            <span>
+              <i style={{ background: colors.GPS }} />
+              GPS
+            </span>
+          )}
+          {lines.some((l) => l.kind === "rail") && (
+            <small>Estimated rail path</small>
+          )}
+          {lines.some((l) => l.kind === "air" || l.kind === "approx") && (
+            <small>Dashed ≈ estimate</small>
+          )}
+        </div>
+      )}
     </>
   );
 }

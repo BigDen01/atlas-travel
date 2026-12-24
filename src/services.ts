@@ -3,6 +3,7 @@ import {
   type XY,
   type Place,
   type Journey,
+  distance,
   timeInZone,
   clock,
 } from "./model";
@@ -144,6 +145,64 @@ export const modeCodes: Record<Mode, string> = {
 };
 export const transit = (m: Mode) =>
   !["Walk", "Bicycle", "Car", "Flight"].includes(m);
+type FareProduct = {
+  name: string;
+  amount: number;
+  currency: string;
+  riderCategory?: { name: string };
+};
+type FareTransfer = {
+  rule?: string;
+  effectiveFareLegProducts: FareProduct[][];
+  transferProducts?: FareProduct[];
+};
+export function publishedFare(groups?: FareTransfer[]) {
+  // Avoid quoting a transfer component as the price of an entire trip.
+  if (groups?.length !== 1) return;
+  const group = groups[0];
+  const products =
+    group.rule === "AB"
+      ? group.transferProducts
+      : !group.transferProducts?.length &&
+          group.effectiveFareLegProducts?.length === 1
+        ? group.effectiveFareLegProducts[0]
+        : undefined;
+  const offers = products
+    ?.filter((p) => p.amount >= 0 && /^[A-Z]{3}$/.test(p.currency))
+    .slice(0, 3)
+    .map((p) =>
+      [
+        p.name,
+        p.riderCategory?.name,
+        new Intl.NumberFormat("en-GB", {
+          style: "currency",
+          currency: p.currency,
+        }).format(p.amount),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  return offers?.length
+    ? "Published fares · " + offers.join(" / ") + " · Verify with seller"
+    : undefined;
+}
+export type Airport = [string, string, XY, number];
+export function nearby(list: Airport[], p: Place) {
+  return list
+    .map(([code, name, xy, large]) => ({
+      code,
+      name,
+      xy,
+      large,
+      km: Math.round(distance(p.xy, xy)),
+    }))
+    .filter((v) => v.km <= 200)
+    .sort((x, y) => x.km - y.km)
+    .sort(
+      (x, y) => Number(y.large && y.km <= 70) - Number(x.large && x.km <= 70),
+    )
+    .slice(0, 6);
+}
 export async function routes(
   a: Place,
   b: Place,
@@ -156,6 +215,7 @@ export async function routes(
     fromPlace: coord(a),
     toPlace: coord(b),
     numItineraries: "4",
+    withFares: String(transit(mode)),
     directModes: transit(mode) ? "" : modeCodes[mode],
     transitModes: transit(mode) ? modeCodes[mode] : "",
     maxDirectTime: "86400",
@@ -178,6 +238,7 @@ export async function routes(
         path: r.legs.flatMap((l: any) =>
           l.legGeometry ? decode(l.legGeometry) : [],
         ),
+        price: publishedFare(r.fareTransfers),
         minutes: Math.round(r.duration / 60),
         mode,
         summary: legs
@@ -219,7 +280,7 @@ export function ticketLink(a: Place, b: Place, mode: Mode, date: string) {
       a.name,
       "to",
       b.name,
-      date,
+      date && "on " + date,
     ].join(" "),
   );
   return mode === "Flight"

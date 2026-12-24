@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import {
   modes,
+  colors,
   uid,
   fmt,
   dateAt,
@@ -41,6 +42,9 @@ import {
   type Entry,
 } from "./model";
 import {
+  nearby,
+  arc,
+  type Airport,
   localSearch,
   findPlaces,
   bookingSite,
@@ -227,6 +231,54 @@ export function SearchBox({
     </div>
   );
 }
+function Stay({
+  nights,
+  change,
+  day,
+}: {
+  nights: number;
+  change: (n: number) => void;
+  day: number;
+}) {
+  return (
+    <div className="stay">
+      <b>Day {day} · Stay at this stop</b>
+      <div className="daytabs">
+        {["Same day", "1 night", "2+ nights"].map((v, i) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={Math.min(2, nights) === i}
+            onClick={() => change(i)}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+      {nights >= 2 && (
+        <label>
+          Nights at this stop
+          <input
+            type="number"
+            required
+            min={2}
+            max={365}
+            defaultValue={nights}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              if (n >= 2 && n <= 365 && Number.isInteger(n)) change(n);
+            }}
+          />
+        </label>
+      )}
+      <small>
+        {nights === 0
+          ? "Your next stop will also be on Day " + day + "."
+          : "Your next stop will start on Day " + (day + nights) + "."}
+      </small>
+    </div>
+  );
+}
 export function TripForm({
   old,
   done,
@@ -234,6 +286,7 @@ export function TripForm({
   old?: Trip;
   done: (t: Trip) => void;
 }) {
+  const [nights, setNights] = useState(0);
   const [name, N] = useState(old?.title || ""),
     [date, D] = useState(old?.date || ""),
     [p, P] = useState<Place>();
@@ -253,7 +306,7 @@ export function TripForm({
                     ? old.stops
                     : old.stops.map((s) => ({ ...s, journey: undefined })),
               }
-            : newTrip(name.trim(), date, p ? [toStop(p)] : []),
+            : newTrip(name.trim(), date, p ? [toStop(p, "Train", nights)] : []),
         );
       }}
     >
@@ -286,6 +339,7 @@ export function TripForm({
           )}
         </div>
       )}
+      {!old && p && <Stay day={1} nights={nights} change={setNights} />}
       {old && old.date !== date && old.stops.some((s) => s.journey) && (
         <p>
           Changing the start date clears selected departures. Your stops and
@@ -312,6 +366,7 @@ export function Transport({
         <button
           type="button"
           key={m}
+          style={{ "--mode": colors[m] } as React.CSSProperties}
           aria-pressed={value === m}
           onClick={() => change(m)}
         >
@@ -323,12 +378,14 @@ export function Transport({
   );
 }
 export function StopForm({
+  day,
   start,
   existing,
   place,
   save,
   privateFields,
 }: {
+  day: number;
   start: boolean;
   existing?: Stop;
   place?: Place;
@@ -369,16 +426,11 @@ export function StopForm({
           </button>
         )}
       </div>
-      <label>
-        Nights at this stop
-        <input
-          type="number"
-          min={0}
-          max={365}
-          value={s.nights}
-          onChange={(e) => S({ ...s, nights: Number(e.target.value) })}
-        />
-      </label>
+      <Stay
+        day={day}
+        nights={s.nights}
+        change={(nights) => S({ ...s, nights })}
+      />
       {!start && !existing && (
         <div>
           <b>How will you get there?</b>
@@ -438,6 +490,46 @@ export function LegForm({
     j = b.journey,
     ride = transit(mode),
     air = mode === "Flight";
+  const [airports, setAirports] = useState<Airport[]>();
+  const [origin, setOrigin] = useState("");
+  const [destination, setDestination] = useState("");
+  useEffect(() => {
+    if (air && !airports)
+      fetch("./data/airports.json")
+        .then((r) => r.json())
+        .then(setAirports)
+        .catch(() => setAirports([]));
+  }, [air, airports]);
+  const departures = air && airports ? nearby(airports, a) : [];
+  const arrivals = air && airports ? nearby(airports, b) : [];
+  const from = departures.find((x) => x.code === origin) || departures[0];
+  const to =
+    arrivals.find((x) => x.code === destination) ||
+    arrivals.find((x) => x.code !== from?.code) ||
+    arrivals[0];
+  const flight =
+    air && from && to && from.code !== to.code
+      ? {
+          mode,
+          path: [a.xy, ...arc(from.xy, to.xy), b.xy],
+          summary: from.code + " → " + to.code,
+          lines: [
+            fmt(date, true),
+            from.name + " → " + to.name,
+            "Illustrative airport route",
+          ].filter(Boolean),
+          minutes: 0,
+          start: "",
+          end: "",
+          stops: [],
+          link: ticketLink(
+            { ...a, name: from.code },
+            { ...b, name: to.code },
+            mode,
+            date,
+          ),
+        }
+      : null;
   async function load() {
     B(true);
     S("");
@@ -475,6 +567,7 @@ export function LegForm({
             </small>
           )}
           <b>{j.summary}</b>
+          {j.price && <small>{j.price}</small>}
           {j.lines.map((l, k) => (
             <small key={k}>{l}</small>
           ))}
@@ -528,6 +621,68 @@ export function LegForm({
               local time zone data.
             </small>
           )}
+          {air &&
+            (!airports ? (
+              <small>Finding airports…</small>
+            ) : from && to ? (
+              <>
+                <label>
+                  Fly from
+                  <select
+                    value={from.code}
+                    onChange={(e) => setOrigin(e.target.value)}
+                  >
+                    {departures.map((x) => (
+                      <option value={x.code} key={x.code}>
+                        {x.code} · {x.name} ({x.km} km)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Fly to
+                  <select
+                    value={to.code}
+                    onChange={(e) => setDestination(e.target.value)}
+                  >
+                    {arrivals.map((x) => (
+                      <option value={x.code} key={x.code}>
+                        {x.code} · {x.name} ({x.km} km)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {flight ? (
+                  <>
+                    <small>
+                      Nearby airports from OurAirports. Check schedules and
+                      fares before booking.
+                    </small>
+                    <a
+                      className="outline"
+                      href={flight.link}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Check {flight.summary} on Google Flights{" "}
+                      <ExternalLink size={16} />
+                    </a>
+                    <button
+                      className="primary"
+                      onClick={() => save(mode, flight)}
+                    >
+                      <Plane /> Save airport route
+                    </button>
+                  </>
+                ) : (
+                  <small>Choose two different airports.</small>
+                )}
+              </>
+            ) : (
+              <small>
+                No airport pair found within 200 km. Try a city search below.
+              </small>
+            ))}
           {!air && (
             <button
               className="primary"
@@ -555,6 +710,7 @@ export function LegForm({
               {r.lines.map((v, j) => (
                 <small key={j}>{v}</small>
               ))}
+              {r.price && <small>{r.price}</small>}
               <small>Transitous · Select this route</small>
             </button>
           ))}
@@ -579,9 +735,11 @@ export function LegForm({
                 onClick={() =>
                   save(mode, {
                     mode,
-                    path: [],
+                    path: flight?.path || [],
+                    link: flight?.link,
                     summary: manual,
                     lines: [
+                      ...(flight ? [flight.summary] : []),
                       fmt(date, true) +
                         " · " +
                         time +
@@ -620,7 +778,11 @@ export function LegForm({
             Search {air ? "flights" : "tickets"} <ExternalLink />
           </a>
           <a href={safeLink || url} target="_blank" rel="noreferrer">
-            {safeLink ? "Visit operator" : seller}
+            {safeLink
+              ? air
+                ? "Saved flight search"
+                : "Visit operator"
+              : seller}
             <ArrowUpRight />
           </a>
         </section>
@@ -629,12 +791,14 @@ export function LegForm({
   );
 }
 export function ActivityForm({
+  offset,
   stop,
   old,
   place,
   day,
   save,
 }: {
+  offset: number;
   stop: Stop;
   old?: Item;
   place?: Place;
@@ -678,7 +842,7 @@ export function ActivityForm({
             <option value="-1">Saved for later</option>
             {Array.from({ length: stop.nights + 1 }, (_, i) => (
               <option key={i} value={i}>
-                Day {i + 1} in {stop.name}
+                Day {offset + i + 1} · {stop.name}
               </option>
             ))}
           </select>

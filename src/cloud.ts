@@ -13,7 +13,13 @@ const service = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 export const cloud =
   service && import.meta.env.VITE_SUPABASE_ANON_KEY
     ? createClient(service, import.meta.env.VITE_SUPABASE_ANON_KEY, {
-        auth: { detectSessionInUrl: false, storageKey: "atlas.session" },
+        auth: {
+          detectSessionInUrl:
+            !location.hash &&
+            !!new URLSearchParams(location.search).get("code"),
+          flowType: "pkce",
+          storageKey: "atlas.session",
+        },
       })
     : null;
 export const trackingUrl = (key: string) =>

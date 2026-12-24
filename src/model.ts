@@ -10,6 +10,18 @@ export const modes = [
   "Ferry",
 ] as const;
 export type Mode = (typeof modes)[number];
+export const colors: Record<Mode | "GPS", string> = {
+  Train: "#ce4b20",
+  Flight: "#245fc2",
+  Bus: "#8b46ac",
+  Car: "#ae7300",
+  Walk: "#307d31",
+  Bicycle: "#008581",
+  Metro: "#c02d70",
+  Tram: "#5850a9",
+  Ferry: "#007da7",
+  GPS: "#153f38",
+};
 export type XY = [number, number];
 export type Place = { name: string; country: string; xy: XY; tz?: string };
 export type Journey = {
@@ -90,7 +102,7 @@ export function fmt(iso: string, year = false) {
 }
 export const days = (t: Trip, i = t.stops.length) =>
   t.stops.slice(0, i).reduce((s, p) => s + p.nights, 0);
-export function toStop(p: Place, mode: Mode = "Train", nights = 1): Stop {
+export function toStop(p: Place, mode: Mode = "Train", nights = 0): Stop {
   return { ...p, mode, id: uid(), nights, items: [], note: "", booking: "" };
 }
 export function newTrip(title: string, date = "", stops: Stop[] = []): Trip {

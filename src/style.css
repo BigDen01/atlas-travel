@@ -420,6 +420,24 @@ aside > .back + .between {
 .station > svg {
   color: #72837a;
 }
+.station .dayLabel {
+  display: inline;
+  color: var(--green);
+  font: 600 13px Figtree;
+  background: none;
+  width: auto;
+  height: auto;
+}
+.stay {
+  margin-block: 14px;
+}
+.stay .daytabs {
+  margin: 9px 0 5px;
+}
+.stay .daytabs button {
+  flex: 1;
+  padding-inline: 6px;
+}
 .leg {
   margin: 5px 0 5px 55px;
   font-size: 13px;
@@ -447,9 +465,76 @@ aside > .back + .between {
   width: 15px;
   height: 15px;
 }
-.leg svg:first-child {
-  color: var(--orange);
+.leg svg:first-child,
+.modegrid button:not([aria-pressed="true"]) svg {
+  color: var(--mode);
 }
+.leg {
+  background: color-mix(in srgb, var(--mode) 8%, white);
+  color: color-mix(in srgb, var(--mode) 74%, black);
+}
+.leg:hover {
+  background: color-mix(in srgb, var(--mode) 15%, white);
+}
+.modegrid button[aria-pressed="true"][style] {
+  background: color-mix(in srgb, var(--mode) 87%, black);
+}
+.wrapTabs {
+  margin: 18px 0 12px;
+}
+.wrapTabs button {
+  flex: 1;
+}
+.gpsWrap {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+  margin-block: 14px;
+}
+.gpsWrap input {
+  width: 18px;
+  min-height: 18px;
+  accent-color: var(--green);
+}
+.postcard {
+  display: block;
+  width: 100%;
+  border: 1px solid #cdcabc;
+  border-radius: 6px;
+  margin: 14px 0;
+  box-shadow: var(--shadow);
+}
+.wrapfile {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.previewWrap {
+  width: 100%;
+}
+.wrapfile .primary {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-weight: 600;
+}
+dialog:has(.postcard) {
+  width: min(960px, calc(100% - 28px));
+}
+dialog .postcard {
+  max-height: 62dvh;
+  object-fit: contain;
+  border: none;
+  box-shadow: none;
+}
+.wrapfile a {
+  text-decoration: none;
+  cursor: pointer;
+}
+
 .add {
   width: 100%;
   margin: 19px 0 5px;
@@ -624,6 +709,14 @@ aside > .back + .between {
   padding: 10px 14px;
   font-size: 13px;
   gap: 12px;
+}
+.mapfoot {
+  max-width: calc(100% - 60px);
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.mapfoot small {
+  font-size: inherit;
 }
 .mapfoot span {
   display: inline-flex;
@@ -1003,6 +1096,51 @@ details > * {
 .item .icon {
   width: 29px;
 }
+.albumPick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: relative;
+  cursor: pointer;
+  margin: 0;
+}
+.albumPick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.albumPick:focus-within {
+  outline: 2px solid var(--green);
+}
+.albumGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+.albumGrid button {
+  position: relative;
+}
+.albumGrid img {
+  width: 100%;
+  aspect-ratio: 1.15;
+  object-fit: cover;
+  border-radius: 9px;
+}
+.albumGrid span {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  background: var(--dark);
+  color: white;
+  border-radius: 50%;
+  width: 23px;
+  line-height: 23px;
+}
 .journal {
   border-bottom: 1px solid var(--edge);
   padding: 12px 0;
@@ -1235,6 +1373,9 @@ aside p + p {
     max-height: calc(36dvh - 65px);
   }
   .mapfoot {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    white-space: nowrap;
     left: 8px;
     bottom: 22px;
     padding: 5px 9px;

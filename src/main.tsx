@@ -49,6 +49,7 @@ import {
   Mountain,
 } from "lucide-react";
 import {
+  colors,
   type Trip,
   type Entry,
   type Stop,
@@ -80,6 +81,8 @@ import {
   Travel,
   Dialog,
 } from "./Forms";
+import { Album } from "./Album";
+import { Wrap } from "./Wrap";
 import AtlasMap, { useLines } from "./Map";
 import "@fontsource/figtree/latin-400.css";
 import "@fontsource/figtree/latin-500.css";
@@ -117,6 +120,8 @@ const flag = (t: Trip) =>
       : t.date
         ? "Planned"
         : "No dates";
+const stayText = (s: Stop) =>
+  s.nights ? s.nights + (s.nights === 1 ? " night" : " nights") : "Day stop";
 function range(t: Trip) {
   return t.date
     ? fmt(t.date) + " – " + fmt(dateAt(t.date, days(t)), true)
@@ -164,7 +169,17 @@ function App() {
     [ready, R] = useState(false),
     [install, installPrompt] = useState<any>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const lines = useLines(t?.stops || none);
+  const [completedOnly, setCompletedOnly] = useState(false),
+    [withGPS, setGPS] = useState(false);
+  const ownTrips = state?.trips.filter((v) => !v.sample) || [];
+  const collection = (ownTrips.length ? ownTrips : state?.trips || []).filter(
+    (v) =>
+      (!completedOnly || v.completed) && (v.stops.length || v.tracks.length),
+  );
+  const lines = useLines(
+    t?.stops || none,
+    page === "world" ? collection : undefined,
+  );
   useEffect(() => {
     window.addEventListener("hashchange", () => location.reload());
     const on = () => O(navigator.onLine),
@@ -206,10 +221,11 @@ function App() {
     stop = stops[index],
     world = page === "world",
     tracks = world
-      ? state.trips.filter((v) => v.completed).flatMap((v) => v.tracks)
+      ? withGPS
+        ? collection.flatMap((v) => v.tracks)
+        : []
       : [...t.tracks, ...live];
-  const total = lines.reduce((s, l) => s + lengthKm(l.path), 0),
-    complete = state.trips.filter((v) => v.completed);
+  const total = lines.reduce((s, l) => s + lengthKm(l.path), 0);
   const open = (m?: Modal) => {
     S("");
     URLset("");
@@ -305,33 +321,68 @@ function App() {
     <>
       {world ? (
         <>
-          <div className="eyebrow">Travel journal</div>
+          <div className="eyebrow">Travel wrap</div>
           <h1>My world</h1>
-          <p>
-            {complete.length} completed trips ·{" "}
-            {
-              new Set(complete.flatMap((v) => v.stops.map((s) => s.country)))
-                .size
-            }{" "}
-            countries
-          </p>
-          {!complete.length && (
+          <div className="daytabs wrapTabs">
+            {["All trips", "Completed"].map((name, i) => (
+              <button
+                key={name}
+                aria-pressed={completedOnly === !!i}
+                onClick={() => setCompletedOnly(!!i)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          {collection.length > 0 ? (
+            <>
+              {collection.some((v) => v.sample) && (
+                <small>
+                  Sample preview · Start your own trip to personalize it.
+                </small>
+              )}
+              {collection.some((v) => v.tracks.length > 0) && (
+                <label className="gpsWrap">
+                  <input
+                    type="checkbox"
+                    checked={withGPS}
+                    onChange={(e) => setGPS(e.target.checked)}
+                  />
+                  Include private GPS paths in map and download
+                </label>
+              )}
+              <p>
+                {collection.length} {collection.length === 1 ? "trip" : "trips"}{" "}
+                · {Math.round(total).toLocaleString()} km of routes
+              </p>
+              <Wrap
+                trips={collection}
+                lines={lines}
+                tracks={tracks}
+                completed={completedOnly}
+              />
+            </>
+          ) : (
             <p>
-              Mark a trip complete in Trip options to see it on your world map.
+              {completedOnly
+                ? "Mark a trip complete in Trip options to see it here."
+                : "Add a starting point to see your travels here."}
             </p>
           )}
-          {complete.map((v) => (
+          {collection.map((v) => (
             <button className="row" key={v.id} onClick={() => jump(v)}>
               <Globe2 />
               <span>
                 {v.title}
-                <small>{range(v)}</small>
+                <small>
+                  {flag(v)} · {range(v)}
+                </small>
               </span>
               <ChevronRight />
             </button>
           ))}
           <button className="outline full" onClick={() => open("library")}>
-            All trips
+            Manage trips
           </button>
         </>
       ) : (
@@ -357,7 +408,7 @@ function App() {
               </div>
               <p className="meta">
                 <MapPin />
-                {stop.country} · {stop.nights} nights
+                {stop.country} · Day {days(t, index) + 1} · {stayText(stop)}
               </p>
               {stop.note && (
                 <div className="notes">
@@ -419,7 +470,7 @@ function App() {
                   <button key={j} aria-pressed={j === day} onClick={() => D(j)}>
                     {t.date
                       ? fmt(dateAt(t.date, days(t, index) + j))
-                      : "Day " + (j + 1)}
+                      : "Day " + (days(t, index) + j + 1)}
                   </button>
                 ))}
                 <button aria-pressed={day < 0} onClick={() => D(-1)}>
@@ -523,7 +574,7 @@ function App() {
                 <CalendarDays />
                 {range(t)}
                 <span>·</span>
-                {days(t) + 1} days
+                {days(t) + 1} {days(t) ? "days" : "day"}
               </div>
               {t.sample && (
                 <div className="demo">
@@ -544,6 +595,13 @@ function App() {
                       </button>
                     )}
                   </div>
+                  <button
+                    className="outline full"
+                    onClick={() => open("photos")}
+                  >
+                    <Camera />
+                    Photos & shared album
+                  </button>
                   {!t.entries.length && (
                     <p>
                       Write about a day, add a photo, or import your recorded
@@ -592,7 +650,15 @@ function App() {
                     {stops.map((s, i) => (
                       <div key={s.id}>
                         {i > 0 && (
-                          <button className="leg" onClick={() => editLeg(i)}>
+                          <button
+                            className="leg"
+                            style={
+                              {
+                                "--mode": colors[s.mode],
+                              } as React.CSSProperties
+                            }
+                            onClick={() => editLeg(i)}
+                          >
                             <Travel mode={s.mode} />
                             <span>{s.journey?.summary || s.mode}</span>
                             <em>·</em>
@@ -614,13 +680,13 @@ function App() {
                           <div>
                             <strong>{s.name}</strong>
                             <small>
-                              {t.date
-                                ? fmt(dateAt(t.date, days(t, i))) + " · "
-                                : ""}
-                              {s.nights
-                                ? s.nights +
-                                  (s.nights === 1 ? " night" : " nights")
-                                : "Day stop"}
+                              <span className="dayLabel">
+                                Day {days(t, i) + 1}
+                              </span>{" "}
+                              ·{" "}
+                              {t.date &&
+                                fmt(dateAt(t.date, days(t, i))) + " · "}
+                              {stayText(s)}
                             </small>
                           </div>
                           <ChevronRight size={18} />
@@ -642,6 +708,15 @@ function App() {
                         ? "Estimated distance"
                         : "Mapped distance"}
                     </div>
+                  )}
+                  {role !== "copy" && (
+                    <button
+                      className="outline full"
+                      onClick={() => open("photos")}
+                    >
+                      <Camera />
+                      Photos & shared album
+                    </button>
                   )}
                   {!owner &&
                     t.entries.map((e) =>
@@ -665,6 +740,16 @@ function App() {
   let heading = "",
     body: ReactNode = null;
   switch (modal) {
+    case "photos":
+      heading = "Trip photos";
+      body = (
+        <Album
+          key={t.id}
+          trip={t}
+          connected={owner ? auth && !!state.rev[t.id] : !!cloud}
+        />
+      );
+      break;
     case "library":
       heading = "My trips";
       body = (
@@ -736,6 +821,7 @@ function App() {
             : "Starting point";
       body = (
         <StopForm
+          day={days(t, modal === "edit" ? index : stops.length) + 1}
           start={stops.length === 0}
           existing={modal === "edit" ? stop : undefined}
           place={place}
@@ -808,6 +894,7 @@ function App() {
       heading = item ? "Edit activity" : "New activity";
       body = stop && (
         <ActivityForm
+          offset={days(t, index)}
           stop={stop}
           old={item}
           place={place}
@@ -1062,6 +1149,8 @@ function App() {
           <p>
             Share the itinerary, dates, and planned routes. Private notes,
             booking references, journal text, and GPS tracks stay on your side.
+            Everyone with a live link can see the shared album. Editors can add
+            photos.
           </p>
           <button
             className="primary"
@@ -1192,12 +1281,12 @@ function App() {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
                   void run(async () => {
-                    const { error } = await cloud!.auth.signInWithPassword({
+                    const { error } = await cloud!.auth.signInWithOtp({
                       email: String(f.get("email")),
-                      password: String(f.get("password")),
+                      options: { shouldCreateUser: false },
                     });
                     if (error) throw error;
-                    close();
+                    flash("Open the sign-in link in this browser to finish.");
                   });
                 }}
               >
@@ -1205,11 +1294,13 @@ function App() {
                   Owner email
                   <input name="email" type="email" required />
                 </label>
-                <label>
-                  Password
-                  <input name="password" type="password" required />
-                </label>
-                <button className="primary">Sign in</button>
+                <small>
+                  Open the email link in the same browser on the published site.
+                  Signing in syncs the trips saved on this device.
+                </small>
+                <button disabled={pending} className="primary">
+                  Email sign-in link
+                </button>
               </form>
             )
           ) : (
@@ -1271,6 +1362,9 @@ function App() {
           <a href="https://www.naturalearthdata.com/">
             Natural Earth · cities, land, rail & water
           </a>
+          <a href="https://ourairports.com/data/">
+            OurAirports · airport directory
+          </a>
           <a href="https://openfreemap.org/">OpenFreeMap & OpenMapTiles</a>
         </div>
       );
@@ -1315,10 +1409,17 @@ function App() {
             </span>
             {owner ? (
               <>
-                <button className="primary" onClick={() => open("share")}>
-                  <Share2 />
-                  Share
-                </button>
+                {world ? (
+                  <button className="primary" onClick={() => open("library")}>
+                    <FolderOpen />
+                    My trips
+                  </button>
+                ) : (
+                  <button className="primary" onClick={() => open("share")}>
+                    <Share2 />
+                    Share
+                  </button>
+                )}
                 <button
                   className="circle"
                   aria-label="Settings"
@@ -1345,7 +1446,7 @@ function App() {
               tracks={tracks}
               onSelect={inspect}
               onPlace={canEdit && !world ? pick : undefined}
-              world={world ? complete : undefined}
+              world={world ? collection : undefined}
               onWorld={jump}
               focus={focus}
               notify={flash}
@@ -1411,13 +1512,17 @@ function App() {
               </p>
             )}
             <h2>
-              {s.name} · {fmt(dateAt(t.date, days(t, i)))}
+              Day {days(t, i) + 1} · {s.name} ·{" "}
+              {fmt(dateAt(t.date, days(t, i)))}
             </h2>
             {s.items.map((x) => (
               <p key={x.id}>
                 {x.day < 0
                   ? "Saved idea"
-                  : fmt(dateAt(t.date, days(t, i) + x.day))}{" "}
+                  : "Day " +
+                    (days(t, i) + x.day + 1) +
+                    " · " +
+                    fmt(dateAt(t.date, days(t, i) + x.day))}{" "}
                 {x.time} {x.name}
               </p>
             ))}
