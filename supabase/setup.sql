@@ -60,4 +60,53 @@ revoke execute on function public.atlas_point(uuid,timestamptz,double precision,
 grant execute on function public.atlas_point(uuid,timestamptz,double precision,double precision) to service_role;
 grant execute on function public.atlas_read(uuid,boolean), public.atlas_edit(uuid,int,jsonb) to anon,authenticated;
 grant execute on function public.atlas_list(),public.atlas_access(uuid,text,boolean),public.atlas_track(uuid),public.atlas_save(uuid,int,jsonb,jsonb),public.atlas_delete(uuid) to authenticated;
+-- Photos are loaded separately so itinerary polling never downloads an album.
+create table atlas_private.photos(
+ id uuid primary key default gen_random_uuid(),
+ trip uuid not null references atlas_private.trips(id) on delete cascade,
+ added timestamptz not null default now(),
+ jpeg bytea not null check(octet_length(jpeg) between 4 and 1500000)
+);
+create index on atlas_private.photos(trip,added);
+revoke all on atlas_private.photos from public,anon,authenticated;
+
+create function atlas_private.check_album(trip_id uuid,access_id uuid,writing boolean) returns void language plpgsql security definer set search_path='' as $$
+begin
+ if access_id is null then
+   perform atlas_private.assert_owner();
+ elsif not exists(select 1 from atlas_private.trips t where t.id=trip_id and
+    (t.editor=access_id or (not writing and t.viewer=access_id))) then
+   raise exception 'Album access denied';
+ end if;
+end$$;
+create function public.atlas_album(trip_id uuid,access_id uuid) returns jsonb language plpgsql security definer set search_path='' as $$
+begin
+ perform atlas_private.check_album(trip_id,access_id,false);
+ return (select coalesce(jsonb_agg(p.id order by p.added desc),'[]') from atlas_private.photos p where p.trip=trip_id);
+end$$;
+create function public.atlas_image(trip_id uuid,access_id uuid,photo_id uuid) returns text language plpgsql security definer set search_path='' as $$
+begin
+ perform atlas_private.check_album(trip_id,access_id,false);
+ return (select encode(p.jpeg,'base64') from atlas_private.photos p where p.trip=trip_id and p.id=photo_id);
+end$$;
+create function public.atlas_upload(trip_id uuid,access_id uuid,image_data text) returns uuid language plpgsql security definer set search_path='' as $$
+declare photo_id uuid; content bytea;
+begin
+ perform atlas_private.check_album(trip_id,access_id,true);
+ if length(image_data)>2000000 then raise exception 'Photo too large'; end if;
+ content:=decode(image_data,'base64');
+ if substring(content from 1 for 3) <> decode('ffd8ff','hex') or right(encode(content,'hex'),4) <> 'ffd9' then raise exception 'Upload a JPEG photo'; end if;
+ perform 1 from atlas_private.trips where id=trip_id for update;
+ if (select count(*) from atlas_private.photos where trip=trip_id)>=100 then raise exception 'Album full. Remove a photo first.';end if;
+ insert into atlas_private.photos(trip,jpeg) values(trip_id,content) returning id into photo_id;
+ return photo_id;
+end$$;
+create function public.atlas_remove_photo(trip_id uuid,photo_id uuid) returns void language plpgsql security definer set search_path='' as $$
+begin
+ perform atlas_private.assert_owner();
+ delete from atlas_private.photos p where p.id=photo_id and p.trip=trip_id;
+end$$;
+revoke execute on function public.atlas_remove_photo(uuid,uuid) from public,anon;
+grant execute on function public.atlas_remove_photo(uuid,uuid) to authenticated;
+grant execute on function public.atlas_album(uuid,uuid),public.atlas_image(uuid,uuid,uuid),public.atlas_upload(uuid,uuid,text) to anon,authenticated;
 commit;

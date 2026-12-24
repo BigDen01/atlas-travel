@@ -39,6 +39,19 @@ test("sharing, sync conflicts, GPS isolation and revocation", async () => {
     expect(await call("edit($1,1,$2)", [edit, plan])).toBe(2);
     await expect(call("edit($1,1,$2)", [edit, plan])).rejects.toThrow();
     await expect(call("point($1,now(),1,2)", [gps])).rejects.toThrow();
+    const jpeg = "/9j/2Q==";
+    await expect(call("upload($1,$2,$3)", [id, view, jpeg])).rejects.toThrow();
+    await expect(
+      call("upload($1,$2,$3)", [id, edit, "YWJj"]),
+    ).rejects.toThrow();
+    await expect(call("album($1,null)", [id])).rejects.toThrow();
+    const photo = await call("upload($1,$2,$3)", [id, edit, jpeg]);
+    expect(await call("album($1,$2)", [id, view])).toEqual([photo]);
+    expect(await call("image($1,$2,$3)", [id, view, photo])).toBe(jpeg);
+    await expect(
+      call("album($1,$2)", [crypto.randomUUID(), view]),
+    ).rejects.toThrow();
+    await expect(call("remove_photo($1,$2)", [id, photo])).rejects.toThrow();
     await db.exec("reset role;set role service_role");
     await call("point($1,now(),1,2)", [gps]);
     await db.exec(
@@ -47,6 +60,9 @@ test("sharing, sync conflicts, GPS isolation and revocation", async () => {
     expect((await call("track($1)", [id])).length).toBe(1);
     await call("access($1,'viewer',false)", [id]);
     expect(await call("read($1,false)", [view])).toBe(null);
+    await expect(call("image($1,$2,$3)", [id, view, photo])).rejects.toThrow();
+    await call("remove_photo($1,$2)", [id, photo]);
+    expect(await call("album($1,null)", [id])).toEqual([]);
   } finally {
     await db.close();
   }
