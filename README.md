@@ -26,7 +26,9 @@ Open **Photos & shared album** from a trip or the journal. Choose up to 20 photo
 
 ## Share
 
-**Share → Copy snapshot link** creates a view-only copy in the URL fragment. It omits photos, private notes, booking codes and recorded GPS tracks. It includes planned stops, dates, activities and ticket details. Anyone who receives it can read or forward it. A snapshot cannot be revoked. Copy a new one to send changes. For long trips use **Print or save as PDF**. When printing a shared URL, disable browser headers and footers.
+**Share → Download itinerary PDF** creates a standalone A4 document with the map, day numbers, dates, transport details and activities. It is generated on your device. No account is needed to open the PDF. Check the itinerary and activity text before sending. Notes, booking reference fields, GPS tracks, photos and journal entries are excluded. The PDF stays as exported even when your trip changes.
+
+**Share → Copy snapshot link** creates a view-only copy in the URL fragment. It omits photos, private notes, booking codes and recorded GPS tracks. It includes planned stops, dates, activities and ticket details. Anyone who receives it can read or forward it. A snapshot cannot be revoked. Copy a new one to send changes. For long trips use **Download itinerary PDF**. When printing a shared URL, disable browser headers and footers.
 
 When cloud sync is configured, **Enable link** creates a live viewer or editor invitation. A viewer sees selected shared photos and saved itinerary updates. An editor can change the itinerary of that trip. Treat the unguessable editor link like a password. Only send it to collaborators you trust. Disable the link to revoke access for all holders of that link. Issue a new link to re-invite a smaller group. Changes refresh while Atlas is open, normally within about 20 seconds. Owner-only notes and GPS are separate. Save a backup before resolving concurrent changes.
 

@@ -1173,13 +1173,30 @@ function App() {
           )}
           <button
             className="outline"
+            disabled={pending || lines.some((l) => l.pending)}
+            onClick={() =>
+              run(async () => {
+                const { itinerary } = await import("./itinerary");
+                await itinerary(t, lines);
+              })
+            }
+          >
+            <Download />
+            {pending ? "Preparing…" : "Download itinerary PDF"}
+          </button>
+          <small>
+            Includes the route map, travel details and activities. No Atlas
+            account is needed to read the file.
+          </small>
+          <button
+            className="outline"
             onClick={() => {
               close();
               setTimeout(() => window.print(), 100);
             }}
           >
             <Printer />
-            Print or save as PDF
+            Print itinerary
           </button>
           {auth ? (
             (["viewer", "editor"] as const).map((k) => (

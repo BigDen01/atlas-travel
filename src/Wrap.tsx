@@ -36,11 +36,12 @@ export function longitudeCenter(points: XY[]) {
   return center;
 }
 
-async function render(
+export async function render(
   trips: Trip[],
   lines: Line[],
   tracks: Track[],
   completed: boolean,
+  mapOnly = false,
 ) {
   const canvas = document.createElement("canvas");
   canvas.width = 2000;
@@ -292,8 +293,16 @@ async function render(
     "right",
     "#50665d",
   );
+  const output = mapOnly ? document.createElement("canvas") : canvas;
+  if (mapOnly) {
+    output.width = 1876;
+    output.height = 1166;
+    output
+      .getContext("2d")!
+      .drawImage(canvas, 62, 231, 1876, 1166, 0, 0, 1876, 1166);
+  }
   return new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(
+    output.toBlob(
       (blob) => (blob ? resolve(blob) : reject(Error("Image unavailable"))),
       "image/png",
     ),
