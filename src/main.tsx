@@ -86,6 +86,7 @@ import {
 import { OwnerAccess } from "./OwnerAccess";
 import { Album } from "./Album";
 import { Wrap } from "./Wrap";
+import { itinerary } from "./itinerary";
 import AtlasMap, { useLines } from "./Map";
 import "@fontsource/figtree/latin-400.css";
 import "@fontsource/figtree/latin-500.css";
@@ -1254,12 +1255,7 @@ function App() {
           <button
             className="outline"
             disabled={pending || lines.some((l) => l.pending)}
-            onClick={() =>
-              run(async () => {
-                const { itinerary } = await import("./itinerary");
-                await itinerary(t, lines);
-              })
-            }
+            onClick={() => run(() => itinerary(t, lines))}
           >
             <Download />
             {pending ? "Preparing…" : "Download itinerary PDF"}
