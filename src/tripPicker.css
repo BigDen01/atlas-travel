@@ -1,0 +1,123 @@
+.headingTop {
+  position: relative;
+}
+.tripPicker .back[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.tripDropdown {
+  position: absolute;
+  z-index: 8;
+  left: 0;
+  top: calc(100% + 4px);
+  width: 100%;
+  max-width: 390px;
+  max-height: min(490px, calc(100dvh - 163px));
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow:
+    var(--shadow),
+    0 14px 30px #071c251c;
+  font-size: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.tripList {
+  overflow: auto;
+  scrollbar-width: thin;
+  min-height: 58px;
+  overscroll-behavior: contain;
+}
+.tripList .row {
+  margin: 0;
+  gap: 11px;
+  padding: 9px 11px;
+  line-height: 1.3;
+}
+.tripList .row div {
+  min-width: 0;
+}
+.tripList .row[aria-current] {
+  background: var(--tint);
+  color: var(--green);
+}
+.tripList .row svg:first-child {
+  color: var(--muted);
+  width: 16px;
+}
+.tripDropdown :focus-visible {
+  outline-offset: -3px;
+}
+.tripActions {
+  border-top: 1px solid var(--edge);
+  margin-top: 6px;
+  padding: 8px 3px 0;
+  display: grid;
+  gap: 2px;
+}
+.tripActions .primary {
+  min-height: 35px;
+  padding: 7px;
+  margin-bottom: 3px;
+}
+.tripActions .tripSettings,
+.tripActions .importTrip {
+  position: relative;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 33px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.tripActions .importTrip input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.tripActions .importTrip:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+.tripActions .tripSettings:hover,
+.tripActions .importTrip:hover {
+  background: var(--tint);
+}
+.tripActions svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 760px) {
+  .tripDropdown {
+    max-height: min(
+      410px,
+      max(
+        200px,
+        calc(
+          100dvh - clamp(195px, 36dvh, 360px) - 185px -
+            env(safe-area-inset-bottom)
+        )
+      )
+    );
+  }
+}
+@media (max-height: 550px) {
+  .tripList {
+    overflow: visible;
+    min-height: auto;
+  }
+}

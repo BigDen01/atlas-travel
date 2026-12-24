@@ -95,6 +95,7 @@ import "@fontsource/lora/latin-500.css";
 import "@fontsource/lora/latin-600.css";
 import "./style.css";
 import "./theme.css";
+import "./tripPicker.css";
 import { useTheme, modeStyle } from "./theme";
 type Page = "trip" | "journal" | "world";
 type Modal =
@@ -175,6 +176,27 @@ function App() {
     [ready, R] = useState(false),
     [install, installPrompt] = useState<any>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (modal !== "library") return;
+    const dismiss = (e: Event) => {
+      if (!pickerRef.current?.contains(e.target as Node)) setModal(undefined);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setModal(undefined);
+        pickerRef.current?.querySelector("button")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [modal]);
   const [completedOnly, setCompletedOnly] = useState(false),
     [withGPS, setGPS] = useState(false);
   const ownTrips = state?.trips.filter((v) => !v.sample) || [];
@@ -344,11 +366,97 @@ function App() {
     }
   }
   const auth = !!cloud && !!account;
+  const picker = (
+    <div className="tripPicker" ref={pickerRef}>
+      <button
+        className="back"
+        aria-expanded={modal === "library"}
+        aria-controls={modal === "library" ? "tripList" : undefined}
+        onClick={() => open(modal === "library" ? undefined : "library")}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            open("library");
+            requestAnimationFrame(() =>
+              pickerRef.current
+                ?.querySelector<HTMLButtonElement>(".tripList button")
+                ?.focus(),
+            );
+          }
+        }}
+      >
+        <FolderOpen /> My trips <ChevronDown size={14} />
+      </button>
+      {modal === "library" && (
+        <section className="tripDropdown" id="tripList" aria-label="My trips">
+          <div className="tripList">
+            {state.trips.map((v) => (
+              <button
+                className="row"
+                key={v.id}
+                aria-current={v.id === t.id ? "true" : undefined}
+                onClick={() => {
+                  jump(v);
+                  pickerRef.current?.querySelector("button")?.focus();
+                }}
+              >
+                <MapIcon />
+                <div>
+                  {v.title}
+                  <small>
+                    {v.stops.length} {v.stops.length === 1 ? "stop" : "stops"} ·{" "}
+                    {v.date ? range(v) : "No dates"}
+                    {v.completed ? " · Completed" : v.sample ? " · Sample" : ""}
+                  </small>
+                </div>
+                {v.id === t.id && <Check />}
+              </button>
+            ))}
+          </div>
+          <div className="tripActions">
+            <button className="primary" onClick={() => open("new")}>
+              <Plus />
+              New trip
+            </button>
+            <label className="importTrip">
+              <Upload />
+              Import Atlas backup
+              <input
+                type="file"
+                accept=".json"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f)
+                    void run(async () => {
+                      const data = JSON.parse(await f.text());
+                      if (!validTrip(data))
+                        throw Error("Choose an Atlas trip backup.");
+                      put({ ...data, id: uid() });
+                      I(0);
+                      nav("trip");
+                    });
+                }}
+              />
+            </label>
+            <button className="tripSettings" onClick={() => open("settings")}>
+              <Settings /> Settings and offline access
+            </button>
+
+            {alert && (
+              <small className="danger" role="alert">
+                {alert}
+              </small>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  );
   const side = (
     <>
       {world ? (
         <>
-          <div className="eyebrow">Travel wrap</div>
+          <div className="headingTop">{picker}</div>
           <h1>My world</h1>
           <div className="daytabs wrapTabs">
             {["All trips", "Completed"].map((name, i) => (
@@ -408,9 +516,6 @@ function App() {
               <ChevronRight />
             </button>
           ))}
-          <button className="outline full" onClick={() => open("library")}>
-            Manage trips
-          </button>
         </>
       ) : (
         <>
@@ -567,9 +672,7 @@ function App() {
             <>
               <div className="between headingTop">
                 {owner ? (
-                  <button className="back" onClick={() => open("library")}>
-                    <FolderOpen /> My trips <ChevronDown size={14} />
-                  </button>
+                  picker
                 ) : (
                   <small>
                     {role === "edit" ? "Invited editor" : "Shared itinerary"}
@@ -771,52 +874,6 @@ function App() {
           trip={t}
           connected={owner ? auth && !!state.rev[t.id] : !!cloud}
         />
-      );
-      break;
-    case "library":
-      heading = "My trips";
-      body = (
-        <div className="stack">
-          {state.trips.map((v) => (
-            <button className="row" key={v.id} onClick={() => jump(v)}>
-              <MapIcon />
-              <div>
-                {v.title}
-                <small>
-                  {flag(v)} · {v.stops.length} stops · {range(v)}
-                </small>
-              </div>
-              {v.id === t.id ? <Check /> : <ChevronRight />}
-            </button>
-          ))}
-          <button className="primary" onClick={() => open("new")}>
-            <Plus />
-            New trip
-          </button>
-          <label className="file">
-            <Upload />
-            Import Atlas backup
-            <input
-              type="file"
-              accept=".json"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f)
-                  void run(async () => {
-                    const data = JSON.parse(await f.text());
-                    if (!validTrip(data))
-                      throw Error("Choose an Atlas trip backup.");
-                    put({ ...data, id: uid() });
-                    I(0);
-                    nav("trip");
-                  });
-              }}
-            />
-          </label>
-          <button className="text" onClick={() => open("settings")}>
-            Settings and offline access
-          </button>
-        </div>
       );
       break;
     case "new":
@@ -1462,9 +1519,9 @@ function App() {
             {owner ? (
               <>
                 {world ? (
-                  <button className="primary" onClick={() => open("library")}>
-                    <FolderOpen />
-                    My trips
+                  <button className="primary" onClick={() => open("new")}>
+                    <Plus />
+                    New trip
                   </button>
                 ) : (
                   <button className="primary" onClick={() => open("share")}>
@@ -1515,7 +1572,7 @@ function App() {
           </section>
         </main>
       </div>
-      {modal && (
+      {modal && modal !== "library" && (
         <Dialog key={modal} title={heading} close={close}>
           {body}
           {message && (
