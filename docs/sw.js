@@ -1,0 +1,35 @@
+const version="atlas-trip-e08f4c605e8b",files=["./atlas.svg","./Figtree-OFL.txt","./icon-192.png","./icon-512.png","./index.html","./Lora-OFL.txt","./manifest.webmanifest","./assets/figtree-latin-400-normal-BD4aNku5.woff","./assets/figtree-latin-400-normal-g7Dtegnw.woff2","./assets/figtree-latin-500-normal-BWnGEVsr.woff2","./assets/figtree-latin-500-normal-B_yy1phn.woff","./assets/figtree-latin-600-normal-BM_oTo4n.woff","./assets/figtree-latin-600-normal-Cv_xCTDl.woff2","./assets/figtree-latin-700-normal-BCCt2T1q.woff","./assets/figtree-latin-700-normal-th6qEP7c.woff2","./assets/index-CvP9OWpG.js","./assets/index-D9PJI_gL.css","./assets/lora-latin-500-normal-Dbc_1yrl.woff","./assets/lora-latin-500-normal-Dh16O2IA.woff2","./assets/lora-latin-600-normal-B-3RcLOQ.woff2","./assets/lora-latin-600-normal-Dc3EneHn.woff","./assets/rail.worker-BzF2JYHL.js","./data/cities.json","./data/land.json","./data/rail.json","./data/rivers.json"];self.addEventListener("install", (e) =>
+  e.waitUntil(
+    caches
+      .open(version)
+      .then((c) => c.addAll(files))
+      .then(() => self.skipWaiting()),
+  ),
+);
+self.addEventListener("activate", (e) =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then((ks) =>
+        Promise.all(
+          ks
+            .filter((k) => k.startsWith("atlas-trip-") && k !== version)
+            .map((k) => caches.delete(k)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  ),
+);
+self.addEventListener("fetch", (e) => {
+  const req = e.request,
+    url = new URL(req.url);
+  if (req.method !== "GET" || !url.href.startsWith(self.registration.scope))
+    return;
+  const key =
+    req.mode === "navigate"
+      ? new URL("index.html", self.registration.scope).href
+      : req.url;
+  e.respondWith(
+    caches.open(version).then(async (c) => (await c.match(key)) || fetch(req)),
+  );
+});

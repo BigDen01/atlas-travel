@@ -1,0 +1,1434 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowLeft,
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  CalendarDays,
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Cloud,
+  CloudOff,
+  Copy,
+  Download,
+  Ellipsis,
+  ExternalLink,
+  Globe2,
+  GripVertical,
+  House,
+  Image as PhotoIcon,
+  Link,
+  Lock,
+  Map as MapIcon,
+  MapPin,
+  Menu,
+  MoreHorizontal,
+  Navigation,
+  NotebookPen,
+  Pencil,
+  Plus,
+  Printer,
+  Route,
+  Settings,
+  Share2,
+  Trash2,
+  Upload,
+  UserRound,
+  Users,
+  X,
+  Waypoints,
+  Clock3,
+  Heart,
+  CheckCircle2,
+  FolderOpen,
+  Footprints,
+  LocateFixed,
+  Mountain,
+} from "lucide-react";
+import {
+  type Trip,
+  type Entry,
+  type Stop,
+  type Item,
+  type Place,
+  type Mode,
+  days,
+  fmt,
+  dateAt,
+  isoDate,
+  parseGpx,
+  uid,
+  validTrip,
+  duration,
+  lengthKm,
+  updateRoute,
+  clock,
+  example,
+} from "./model";
+import { cloud, role, base, snapshot, trackingUrl } from "./cloud";
+import { owner, canEdit, useAtlas } from "./useAtlas";
+import {
+  ActivityForm,
+  TripForm,
+  JournalForm,
+  StopForm,
+  LegForm,
+  SearchBox,
+  Travel,
+  Dialog,
+} from "./Forms";
+import AtlasMap, { useLines } from "./Map";
+import "@fontsource/figtree/latin-400.css";
+import "@fontsource/figtree/latin-500.css";
+import "@fontsource/figtree/latin-600.css";
+import "@fontsource/figtree/latin-700.css";
+import "@fontsource/lora/latin-500.css";
+import "@fontsource/lora/latin-600.css";
+import "./style.css";
+type Page = "trip" | "journal" | "world";
+type Modal =
+  | "library"
+  | "new"
+  | "rename"
+  | "settings"
+  | "add"
+  | "edit"
+  | "leg"
+  | "activity"
+  | "entry"
+  | "share"
+  | "gps"
+  | "info"
+  | "confirm"
+  | "photos"
+  | "backup"
+  | "spot"
+  | "options";
+const project = "https://github.com/BigDen01/atlas-travel";
+const none: Stop[] = [];
+const flag = (t: Trip) =>
+  t.completed
+    ? "Completed"
+    : t.sample
+      ? "Sample trip"
+      : t.date
+        ? "Planned"
+        : "No dates";
+function range(t: Trip) {
+  return t.date
+    ? fmt(t.date) + " – " + fmt(dateAt(t.date, days(t)), true)
+    : "Add travel dates";
+}
+function download(t: Trip) {
+  const uri = URL.createObjectURL(
+    new Blob([JSON.stringify(t)], { type: "application/json" }),
+  );
+  const a = document.createElement("a");
+  a.href = uri;
+  a.download = t.title.replace(/[^a-zA-Z0-9 _-]/g, "") + ".atlas.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(uri), 3000);
+}
+function App() {
+  const lib = useAtlas(),
+    {
+      trip: t,
+      state,
+      choose,
+      put,
+      flash,
+      message,
+      links,
+      account,
+      live,
+      fixes,
+    } = lib;
+  const [page, pageTo] = useState<Page>("trip"),
+    [modal, setModal] = useState<Modal>(),
+    [detail, showDetail] = useState(false),
+    [selected, I] = useState(0),
+    [leg, L] = useState(1),
+    [day, D] = useState(0),
+    [entry, J] = useState<Entry>(),
+    [item, A] = useState<Item>(),
+    [place, P] = useState<Place>(),
+    [focus, F] = useState<Place>(),
+    [pending, H] = useState(false),
+    [alert, S] = useState(""),
+    [confirmAction, U] = useState<{ label: string; action: () => void }>(),
+    [url, URLset] = useState(""),
+    [online, O] = useState(navigator.onLine),
+    [ready, R] = useState(false),
+    [install, installPrompt] = useState<any>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const lines = useLines(t?.stops || none);
+  useEffect(() => {
+    window.addEventListener("hashchange", () => location.reload());
+    const on = () => O(navigator.onLine),
+      installFn = (e: Event) => {
+        e.preventDefault();
+        installPrompt(e);
+      };
+    window.addEventListener("online", on);
+    window.addEventListener("offline", on);
+    window.addEventListener("beforeinstallprompt", installFn);
+    if ("serviceWorker" in navigator && import.meta.env.PROD)
+      navigator.serviceWorker
+        .register("./sw.js")
+        .then(() => navigator.serviceWorker.ready)
+        .then(() => R(true))
+        .catch(() => R(false));
+  }, []);
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: 0 });
+  }, [detail, page, t?.id]);
+  if (lib.error)
+    return (
+      <main className="notice">
+        <h1>Atlas</h1>
+        <p>{lib.error}</p>
+        <a href={base}>Open Atlas</a>
+      </main>
+    );
+  if (!t || !state)
+    return (
+      <main className="notice">
+        <h1>Atlas</h1>
+        <p>Opening trip…</p>
+      </main>
+    );
+  const trip = t,
+    stops = t.stops,
+    index = Math.min(selected, Math.max(0, stops.length - 1)),
+    stop = stops[index],
+    world = page === "world",
+    tracks = world
+      ? state.trips.filter((v) => v.completed).flatMap((v) => v.tracks)
+      : [...t.tracks, ...live];
+  const total = lines.reduce((s, l) => s + lengthKm(l.path), 0),
+    complete = state.trips.filter((v) => v.completed);
+  const open = (m?: Modal) => {
+    S("");
+    URLset("");
+    setModal(m);
+  };
+  const close = () => open();
+  const run = async (fn: () => Promise<void>) => {
+    S("");
+    H(true);
+    try {
+      await fn();
+    } catch (e) {
+      S((e as Error).message);
+    } finally {
+      H(false);
+    }
+  };
+  function nav(p: Page) {
+    pageTo(p);
+    showDetail(false);
+    F(undefined);
+    close();
+  }
+  function jump(v: Trip) {
+    choose(v);
+    I(0);
+    nav("trip");
+  }
+  function inspect(i: number) {
+    I(i);
+    D(0);
+    pageTo("trip");
+    showDetail(true);
+    F(undefined);
+    close();
+  }
+  function changeStop(s: Stop) {
+    put(
+      updateRoute(
+        trip,
+        stops.map((a, i) => (index === i ? s : a)),
+      ),
+    );
+    close();
+  }
+  function enter(p?: Place) {
+    P(p);
+    open("add");
+  }
+  function activity(old?: Item, p?: Place) {
+    A(old);
+    P(p);
+    open("activity");
+  }
+  function ask(label: string, action: () => void) {
+    U({ label, action });
+    open("confirm");
+  }
+  function move(i: number, n: number) {
+    const s = [...stops];
+    s.splice(n, 0, ...s.splice(i, 1));
+    put(updateRoute(trip, s));
+    I(n);
+  }
+  function editLeg(i: number) {
+    L(i);
+    open("leg");
+  }
+  function record(e?: Entry) {
+    J(e);
+    open("entry");
+  }
+  function pick(p: Place) {
+    P(p);
+    open("spot");
+  }
+  function addStop(s: Stop) {
+    put({ ...trip, stops: [...stops, s] });
+    I(stops.length);
+    nav("trip");
+  }
+  async function copy(value: string) {
+    URLset(value);
+    try {
+      await navigator.clipboard.writeText(value);
+      flash("Link copied");
+    } catch {
+      S("Select the link below to copy it.");
+    }
+  }
+  const auth = !!cloud && !!account;
+  const side = (
+    <>
+      {world ? (
+        <>
+          <div className="eyebrow">Travel journal</div>
+          <h1>My world</h1>
+          <p>
+            {complete.length} completed trips ·{" "}
+            {
+              new Set(complete.flatMap((v) => v.stops.map((s) => s.country)))
+                .size
+            }{" "}
+            countries
+          </p>
+          {!complete.length && (
+            <p>
+              Mark a trip complete in Trip options to see it on your world map.
+            </p>
+          )}
+          {complete.map((v) => (
+            <button className="row" key={v.id} onClick={() => jump(v)}>
+              <Globe2 />
+              <span>
+                {v.title}
+                <small>{range(v)}</small>
+              </span>
+              <ChevronRight />
+            </button>
+          ))}
+          <button className="outline full" onClick={() => open("library")}>
+            All trips
+          </button>
+        </>
+      ) : (
+        <>
+          {detail && stop ? (
+            <>
+              <button className="back" onClick={() => nav("trip")}>
+                <ArrowLeft />
+                {t.title}
+              </button>
+              <div className="between">
+                <h1>{stop.name}</h1>
+                {canEdit && (
+                  <button
+                    className="icon"
+                    title="Edit stop"
+                    aria-label="Edit stop"
+                    onClick={() => open("edit")}
+                  >
+                    <Pencil />
+                  </button>
+                )}
+              </div>
+              <p className="meta">
+                <MapPin />
+                {stop.country} · {stop.nights} nights
+              </p>
+              {stop.note && (
+                <div className="notes">
+                  <small>
+                    <Lock />
+                    Personal notes
+                  </small>
+                  {stop.note}
+                </div>
+              )}
+              {stop.booking && (
+                <div className="notes">
+                  <Lock /> {stop.booking}
+                </div>
+              )}
+              {canEdit && (
+                <div className="between order">
+                  <button
+                    className="soft"
+                    disabled={!index}
+                    onClick={() => move(index, index - 1)}
+                  >
+                    <ArrowUp />
+                    Earlier
+                  </button>
+                  <button
+                    className="soft"
+                    disabled={index === stops.length - 1}
+                    onClick={() => move(index, index + 1)}
+                  >
+                    <ArrowDown />
+                    Later
+                  </button>
+                  <button
+                    className="icon danger"
+                    aria-label="Remove stop"
+                    onClick={() =>
+                      ask(
+                        "Remove " + stop.name + " and its activities?",
+                        () => {
+                          put(
+                            updateRoute(
+                              trip,
+                              stops.filter((_, i) => i !== index),
+                            ),
+                          );
+                          I(0);
+                          nav("trip");
+                        },
+                      )
+                    }
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              )}
+              <div className="daytabs">
+                {Array.from({ length: stop.nights + 1 }, (_, j) => (
+                  <button key={j} aria-pressed={j === day} onClick={() => D(j)}>
+                    {t.date
+                      ? fmt(dateAt(t.date, days(t, index) + j))
+                      : "Day " + (j + 1)}
+                  </button>
+                ))}
+                <button aria-pressed={day < 0} onClick={() => D(-1)}>
+                  Saved ideas
+                </button>
+              </div>
+              <h3>
+                {day < 0
+                  ? "Saved for later"
+                  : "Day " + (days(t, index) + day + 1)}
+              </h3>
+              {stop.items
+                .filter(
+                  (x) => x.day === day || (day < 0 && x.day > stop.nights),
+                )
+                .sort((a, b) => (a.time || "99").localeCompare(b.time || "99"))
+                .map((x) => (
+                  <div className="item" key={x.id}>
+                    <button disabled={!canEdit} onClick={() => activity(x)}>
+                      <small>{x.time || "Anytime"}</small>
+                      {x.name}
+                    </button>
+                    {x.xy && (
+                      <button
+                        className="icon"
+                        aria-label="Find on map"
+                        onClick={() =>
+                          F({ xy: x.xy!, name: x.name, country: "" })
+                        }
+                      >
+                        <MapPin />
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        className="icon danger"
+                        title="Remove activity"
+                        aria-label="Remove activity"
+                        onClick={() =>
+                          ask("Remove " + x.name + "?", () =>
+                            changeStop({
+                              ...stop,
+                              items: stop.items.filter((i) => i !== x),
+                            }),
+                          )
+                        }
+                      >
+                        <X />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              {canEdit && (
+                <button className="add" onClick={() => activity()}>
+                  <Plus />
+                  {day < 0 ? "Save an idea" : "Add activity"}
+                </button>
+              )}
+              {owner && (
+                <button className="row" onClick={() => record()}>
+                  <NotebookPen />
+                  Write a journal entry
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="between headingTop">
+                {owner ? (
+                  <button className="back" onClick={() => open("library")}>
+                    <FolderOpen /> My trips <ChevronDown size={14} />
+                  </button>
+                ) : (
+                  <small>
+                    {role === "edit" ? "Invited editor" : "Shared itinerary"}
+                  </small>
+                )}
+                {owner && (
+                  <button
+                    className="icon"
+                    aria-label="Trip options"
+                    onClick={() => open("options")}
+                  >
+                    <Ellipsis />
+                  </button>
+                )}
+              </div>
+              <div className="between">
+                <h1>{t.title}</h1>
+                {canEdit && (
+                  <button
+                    className="icon"
+                    aria-label="Edit trip"
+                    onClick={() => open("rename")}
+                  >
+                    <Pencil />
+                  </button>
+                )}
+              </div>
+              <div className="meta">
+                <CalendarDays />
+                {range(t)}
+                <span>·</span>
+                {days(t) + 1} days
+              </div>
+              {t.sample && (
+                <div className="demo">
+                  Sample trip{" "}
+                  <button onClick={() => open("new")}>
+                    Start your own <ArrowRightMini />
+                  </button>
+                </div>
+              )}
+              {page === "journal" ? (
+                <>
+                  <div className="sectionHead">
+                    <h3>Journal</h3>
+                    {owner && (
+                      <button className="soft" onClick={() => record()}>
+                        <Plus />
+                        New entry
+                      </button>
+                    )}
+                  </div>
+                  {!t.entries.length && (
+                    <p>
+                      Write about a day, add a photo, or import your recorded
+                      path. Journal text stays private.
+                    </p>
+                  )}
+                  {[...t.entries]
+                    .sort((a, b) => b.date.localeCompare(a.date))
+                    .map((e) => (
+                      <article className="journal" key={e.id}>
+                        <div className="between">
+                          <b>{e.stop || t.title}</b>
+                          {owner && (
+                            <button
+                              className="icon"
+                              aria-label="Edit entry"
+                              onClick={() => record(e)}
+                            >
+                              <Pencil />
+                            </button>
+                          )}
+                        </div>
+                        <small>{fmt(e.date, true)}</small>
+                        <p>{e.text}</p>
+                        {e.photos.map((p) => (
+                          <img key={p.id} src={p.src} alt={e.stop} />
+                        ))}
+                      </article>
+                    ))}
+                  {owner && (
+                    <button className="add" onClick={() => open("gps")}>
+                      <Navigation />
+                      GPS & GPX tracks
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="sectionHead">
+                    <h3>Itinerary</h3>
+                    <span>
+                      {stops.length} {stops.length === 1 ? "stop" : "stops"}
+                    </span>
+                  </div>
+                  <div className="timeline">
+                    {stops.map((s, i) => (
+                      <div key={s.id}>
+                        {i > 0 && (
+                          <button className="leg" onClick={() => editLeg(i)}>
+                            <Travel mode={s.mode} />
+                            <span>{s.journey?.summary || s.mode}</span>
+                            <em>·</em>
+                            {s.journey?.minutes
+                              ? duration(s.journey.minutes)
+                              : Math.round(
+                                  lengthKm(lines[i - 1].path),
+                                ).toLocaleString() + " km"}
+                            <ChevronRight size={14} />
+                          </button>
+                        )}
+                        <button
+                          className={
+                            "station " + (i === index ? "current" : "")
+                          }
+                          onClick={() => inspect(i)}
+                        >
+                          <b>{i + 1}</b>
+                          <div>
+                            <strong>{s.name}</strong>
+                            <small>
+                              {t.date
+                                ? fmt(dateAt(t.date, days(t, i))) + " · "
+                                : ""}
+                              {s.nights
+                                ? s.nights +
+                                  (s.nights === 1 ? " night" : " nights")
+                                : "Day stop"}
+                            </small>
+                          </div>
+                          <ChevronRight size={18} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  {canEdit && (
+                    <button className="add" onClick={() => enter()}>
+                      <Plus />
+                      {stops.length ? "Add stop" : "Set starting point"}
+                    </button>
+                  )}
+                  {stops.length > 1 && (
+                    <div className="distance">
+                      <Route size={18} /> {Math.round(total).toLocaleString()}{" "}
+                      km <span>·</span>{" "}
+                      {lines.some((l) => l.kind !== "route")
+                        ? "Estimated distance"
+                        : "Mapped distance"}
+                    </div>
+                  )}
+                  {!owner &&
+                    t.entries.map((e) =>
+                      e.photos.map((p) => (
+                        <img
+                          className="sharedPhoto"
+                          key={p.id}
+                          src={p.src}
+                          alt={e.stop}
+                        />
+                      )),
+                    )}
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+  let heading = "",
+    body: ReactNode = null;
+  switch (modal) {
+    case "library":
+      heading = "My trips";
+      body = (
+        <div className="stack">
+          {state.trips.map((v) => (
+            <button className="row" key={v.id} onClick={() => jump(v)}>
+              <MapIcon />
+              <div>
+                {v.title}
+                <small>
+                  {flag(v)} · {v.stops.length} stops · {range(v)}
+                </small>
+              </div>
+              {v.id === t.id ? <Check /> : <ChevronRight />}
+            </button>
+          ))}
+          <button className="primary" onClick={() => open("new")}>
+            <Plus />
+            New trip
+          </button>
+          <label className="file">
+            <Upload />
+            Import Atlas backup
+            <input
+              type="file"
+              accept=".json"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f)
+                  void run(async () => {
+                    const data = JSON.parse(await f.text());
+                    if (!validTrip(data))
+                      throw Error("Choose an Atlas trip backup.");
+                    put({ ...data, id: uid() });
+                    I(0);
+                    nav("trip");
+                  });
+              }}
+            />
+          </label>
+          <button className="text" onClick={() => open("settings")}>
+            Settings and offline access
+          </button>
+        </div>
+      );
+      break;
+    case "new":
+    case "rename":
+      heading = modal === "new" ? "New trip" : "Edit trip";
+      body = (
+        <TripForm
+          old={modal === "new" ? undefined : t}
+          done={(v) => {
+            put(v);
+            I(0);
+            nav("trip");
+            if (!v.stops.length) enter();
+          }}
+        />
+      );
+      break;
+    case "add":
+    case "edit":
+      heading =
+        modal === "edit"
+          ? "Edit " + stop?.name
+          : stops.length
+            ? "Add stop"
+            : "Starting point";
+      body = (
+        <StopForm
+          start={stops.length === 0}
+          existing={modal === "edit" ? stop : undefined}
+          place={place}
+          save={(s) => {
+            if (modal === "add") addStop(s);
+            else {
+              changeStop(s);
+              D(0);
+            }
+          }}
+          privateFields={owner}
+        />
+      );
+      break;
+    case "leg":
+      heading = canEdit ? "Travel options" : "Journey details";
+      body = stops[leg] && (
+        <LegForm
+          locked={!canEdit}
+          t={t}
+          i={leg}
+          save={(mode, journey) => {
+            put({
+              ...t,
+              stops: stops.map((s, i) =>
+                i === leg ? { ...s, mode, journey } : s,
+              ),
+            });
+            close();
+          }}
+        />
+      );
+      break;
+    case "spot":
+      heading = place?.name || "Map pin";
+      body = place && (
+        <div className="stack">
+          <p>{place.country}</p>
+          <button className="primary" onClick={() => enter(place)}>
+            <Plus />
+            Add as {stops.length ? "a stop" : "starting point"}
+          </button>
+          {stop && (
+            <button
+              className="outline"
+              onClick={() => {
+                inspect(index);
+                D(-1);
+                activity(undefined, place);
+              }}
+            >
+              <Heart />
+              Save in {stop.name}
+            </button>
+          )}
+          <button
+            className="outline"
+            onClick={() => {
+              F(place);
+              close();
+            }}
+          >
+            <MapPin />
+            Show on map
+          </button>
+        </div>
+      );
+      break;
+    case "activity":
+      heading = item ? "Edit activity" : "New activity";
+      body = stop && (
+        <ActivityForm
+          stop={stop}
+          old={item}
+          place={place}
+          day={day}
+          save={(x) => {
+            changeStop({
+              ...stop,
+              items: [...stop.items.filter((v) => v.id !== x.id), x],
+            });
+            D(x.day);
+          }}
+        />
+      );
+      break;
+    case "entry":
+      heading = entry ? "Edit entry" : "New journal entry";
+      body = (
+        <>
+          <JournalForm
+            t={t}
+            selected={index}
+            old={entry}
+            save={(v) => {
+              put({
+                ...t,
+                entries: [v, ...t.entries.filter((e) => v.id !== e.id)],
+              });
+              nav("journal");
+            }}
+          />
+          {entry && (
+            <button
+              className="text danger"
+              onClick={() =>
+                ask("Delete this journal entry?", () => {
+                  put({
+                    ...t,
+                    entries: t.entries.filter((e) => entry.id !== e.id),
+                  });
+                  close();
+                })
+              }
+            >
+              Delete entry
+            </button>
+          )}
+        </>
+      );
+      break;
+    case "options":
+      heading = t.title;
+      body = (
+        <div className="stack">
+          <button className="row" onClick={() => open("rename")}>
+            <Pencil />
+            Edit title and dates
+          </button>
+          <button
+            className="row"
+            onClick={() => {
+              put({ ...t, completed: !t.completed });
+              close();
+              flash(
+                t.completed
+                  ? "Moved to planned trips"
+                  : "Added to your world map",
+              );
+            }}
+          >
+            <CheckCircle2 />
+            {t.completed ? "Mark as planned" : "Mark trip complete"}
+          </button>
+          <button className="row" onClick={() => open("gps")}>
+            <Navigation />
+            GPS tracking & GPX import
+          </button>
+          <button
+            className="row"
+            onClick={() => {
+              download(t);
+              close();
+            }}
+          >
+            <Download />
+            Export private backup
+          </button>
+          <button className="row" onClick={() => open("settings")}>
+            <Settings />
+            Settings & offline access
+          </button>
+          <button
+            className="row danger"
+            onClick={() =>
+              ask("Delete “" + t.title + "” and its journal?", () =>
+                run(async () => {
+                  await lib.remove(t);
+                  I(0);
+                  nav("trip");
+                }),
+              )
+            }
+          >
+            <Trash2 />
+            Delete trip
+          </button>
+        </div>
+      );
+      break;
+    case "confirm":
+      heading = confirmAction?.label || "Confirm";
+      body = (
+        <div className="two">
+          <button className="outline" onClick={close}>
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={pending}
+            onClick={confirmAction?.action}
+          >
+            Confirm
+          </button>
+        </div>
+      );
+      break;
+    case "gps":
+      heading = "GPS & recorded paths";
+      body = (
+        <div className="stack">
+          <p>
+            Import a GPX track from a watch or phone. Your recordings stay
+            private.
+          </p>
+          <label className="file">
+            <Upload />
+            Import GPX
+            <input
+              type="file"
+              accept=".gpx,application/gpx+xml"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file)
+                  void run(async () => {
+                    const track = parseGpx(await file.text(), file.name);
+                    put({ ...t, tracks: [...t.tracks, track] });
+                    close();
+                    flash("Recorded route imported");
+                  });
+              }}
+            />
+          </label>
+          {t.tracks.map((track) => (
+            <div className="row" key={track.id}>
+              <Route />
+              <span>
+                {track.name}
+                <small>
+                  {track.parts
+                    .reduce((sum, p) => sum + lengthKm(p), 0)
+                    .toFixed(1)}{" "}
+                  km
+                </small>
+              </span>
+              <button
+                className="icon danger"
+                aria-label="Remove track"
+                onClick={() =>
+                  ask("Remove this GPS track?", () => {
+                    put({ ...t, tracks: t.tracks.filter((x) => x !== track) });
+                    close();
+                  })
+                }
+              >
+                <Trash2 />
+              </button>
+            </div>
+          ))}
+          <h3>Live recording</h3>
+          <p>
+            Use{" "}
+            <a
+              href="https://www.traccar.org/client/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Traccar Client
+            </a>{" "}
+            with your private upload URL. Enable offline buffering. Never send
+            your route to the demo server.
+          </p>
+          {auth ? (
+            <>
+              {links?.device ? (
+                <>
+                  <small>Private device URL · Keep this secret</small>
+                  <input
+                    readOnly
+                    value={trackingUrl(links.device)}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <p>
+                    {fixes.length
+                      ? "Last fix " +
+                        new Date(fixes.at(-1)![2]).toLocaleString()
+                      : "Waiting for a fix"}
+                  </p>
+                  <button
+                    className="outline"
+                    onClick={() =>
+                      run(async () => {
+                        if (live.length)
+                          put({
+                            ...t,
+                            tracks: [
+                              ...t.tracks,
+                              {
+                                ...live[0],
+                                id: uid(),
+                                name: "Recording " + isoDate(new Date()),
+                              },
+                            ],
+                          });
+                        await lib.access("device", false);
+                      })
+                    }
+                  >
+                    Stop and save path
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="primary"
+                  disabled={pending}
+                  onClick={() => run(() => lib.access("device", true))}
+                >
+                  Pair device
+                </button>
+              )}
+            </>
+          ) : (
+            <button className="outline" onClick={() => open("settings")}>
+              Cloud setup required
+            </button>
+          )}
+        </div>
+      );
+      break;
+    case "share":
+      heading = "Share itinerary";
+      body = (
+        <div className="stack">
+          <p>
+            Share the itinerary, dates, and planned routes. Private notes,
+            booking references, journal text, and GPS tracks stay on your side.
+          </p>
+          <button
+            className="primary"
+            onClick={() => run(() => copy(snapshot(t)))}
+          >
+            <Copy />
+            Copy snapshot link
+          </button>
+          <small>
+            This copy excludes photos and future changes. Anyone with the link
+            can read it.
+          </small>
+          {url && (
+            <input
+              aria-label="Share link"
+              readOnly
+              value={url}
+              onClick={(e) => e.currentTarget.select()}
+            />
+          )}
+          <button
+            className="outline"
+            onClick={() => {
+              close();
+              setTimeout(() => window.print(), 100);
+            }}
+          >
+            <Printer />
+            Print or save as PDF
+          </button>
+          {auth ? (
+            (["viewer", "editor"] as const).map((k) => (
+              <div key={k}>
+                <h3>
+                  {k === "viewer" ? "Live view-only link" : "Invite editors"}
+                </h3>
+                <p>
+                  {k === "viewer"
+                    ? "Anyone with this link sees saved updates and shared photos."
+                    : "Anyone with this invitation can change the itinerary. Give it only to trusted friends."}
+                </p>
+                <div className="two">
+                  {links?.[k] ? (
+                    <>
+                      <button
+                        className="outline"
+                        onClick={() =>
+                          copy(
+                            base +
+                              "#" +
+                              (k === "viewer" ? "view" : "edit") +
+                              "=" +
+                              links[k],
+                          )
+                        }
+                      >
+                        Copy link
+                      </button>
+                      <button
+                        className="outline danger"
+                        onClick={() =>
+                          run(async () => {
+                            await lib.access(k, false);
+                            URLset("");
+                          })
+                        }
+                      >
+                        Disable link
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="outline"
+                      disabled={pending}
+                      onClick={() => run(() => lib.access(k, true))}
+                    >
+                      Enable link
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="cloudbox">
+              <h3>Live links & collaborators</h3>
+              <p>
+                {cloud
+                  ? "Sign in to sync changes and invite editors."
+                  : "Connect Atlas Cloud to update shared links and invite friends to edit."}
+              </p>
+              <button className="text" onClick={() => open("settings")}>
+                Cloud settings <ChevronRight />
+              </button>
+            </div>
+          )}
+        </div>
+      );
+      break;
+    case "settings":
+      heading = "Settings";
+      body = (
+        <div className="stack">
+          <h3>
+            <Cloud /> Atlas Cloud
+          </h3>
+          {cloud ? (
+            account ? (
+              <>
+                <p>
+                  {account} · {lib.status}
+                </p>
+                <button
+                  className="outline"
+                  onClick={() =>
+                    run(async () => {
+                      await cloud!.auth.signOut();
+                      location.reload();
+                    })
+                  }
+                >
+                  Sign out
+                </button>
+                <small>Offline trips stay on this device.</small>
+              </>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  void run(async () => {
+                    const { error } = await cloud!.auth.signInWithPassword({
+                      email: String(f.get("email")),
+                      password: String(f.get("password")),
+                    });
+                    if (error) throw error;
+                    close();
+                  });
+                }}
+              >
+                <label>
+                  Owner email
+                  <input name="email" type="email" required />
+                </label>
+                <label>
+                  Password
+                  <input name="password" type="password" required />
+                </label>
+                <button className="primary">Sign in</button>
+              </form>
+            )
+          ) : (
+            <>
+              <p>
+                Trips are saved in this browser. Live links, editor access, and
+                phone tracking require a private Supabase connection.
+              </p>
+              <a
+                href={project + "#cloud-setup"}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Cloud setup guide <ExternalLink />
+              </a>
+            </>
+          )}
+          <h3>
+            <Download /> Offline access
+          </h3>
+          <p>
+            {ready
+              ? "App, offline map overview, and saved trips are available on this device."
+              : "Keep Atlas open online while the offline map downloads. Reload to check readiness."}{" "}
+            Street detail, online searches and live updates require internet.
+          </p>
+          {install ? (
+            <button className="outline" onClick={() => install.prompt()}>
+              Install Atlas
+            </button>
+          ) : (
+            <small>
+              To install, use Add to Home Screen or Install app in your browser
+              menu.
+            </small>
+          )}
+          <button className="outline" onClick={() => download(t)}>
+            Back up current trip
+          </button>
+          <button className="text" onClick={() => open("info")}>
+            About Atlas and map data
+          </button>
+        </div>
+      );
+      break;
+    case "info":
+      heading = "About Atlas";
+      body = (
+        <div className="stack">
+          <p>
+            Atlas is an open-source trip planner. Its route lines are for
+            planning. Confirm tickets and timetables with the operator.
+          </p>
+          <a href={project}>Code & contact</a>
+          <a href="https://transitous.org/sources/">Transitous data sources</a>
+          <a href="https://www.openstreetmap.org/copyright">
+            © OpenStreetMap contributors
+          </a>
+          <a href="https://www.naturalearthdata.com/">
+            Natural Earth · cities, land, rail & water
+          </a>
+          <a href="https://openfreemap.org/">OpenFreeMap & OpenMapTiles</a>
+        </div>
+      );
+      break;
+  }
+  return (
+    <>
+      <div className="application">
+        <header>
+          <button className="brand" onClick={() => nav("trip")}>
+            <img alt="" src="./atlas.svg" />
+            Atlas
+          </button>
+          {owner ? (
+            <nav>
+              {(
+                [
+                  ["trip", "Planner", MapIcon],
+                  ["journal", "Journal", BookOpen],
+                  ["world", "My world", Globe2],
+                ] as const
+              ).map(([p, label, Icon]) => (
+                <button
+                  key={p}
+                  aria-pressed={page === p}
+                  onClick={() => nav(p)}
+                >
+                  <Icon />
+                  {label}
+                </button>
+              ))}
+            </nav>
+          ) : (
+            <small>
+              {role === "edit" ? "Editing shared trip" : "View only"}
+            </small>
+          )}
+          <div className="headTools">
+            <span className="sync">
+              {online ? <CheckCircle2 /> : <CloudOff />}
+              {online ? lib.status : "Offline"}
+            </span>
+            {owner ? (
+              <>
+                <button className="primary" onClick={() => open("share")}>
+                  <Share2 />
+                  Share
+                </button>
+                <button
+                  className="circle"
+                  aria-label="Settings"
+                  onClick={() => open("settings")}
+                >
+                  <UserRound />
+                </button>
+              </>
+            ) : (
+              <button className="outline" onClick={() => window.print()}>
+                <Printer />
+                Print
+              </button>
+            )}
+          </div>
+        </header>
+        <main>
+          <aside ref={scroller}>{side}</aside>
+          <section className="mapArea" aria-label="Trip map">
+            <AtlasMap
+              stops={stops}
+              selected={index}
+              lines={lines}
+              tracks={tracks}
+              onSelect={inspect}
+              onPlace={canEdit && !world ? pick : undefined}
+              world={world ? complete : undefined}
+              onWorld={jump}
+              focus={focus}
+              notify={flash}
+            />
+            {!world && canEdit && (
+              <div className="mapSearch">
+                <SearchBox hint="Search for a place" pick={pick} />
+              </div>
+            )}
+            <button className="source" onClick={() => open("info")}>
+              Transitous · Info
+            </button>
+          </section>
+        </main>
+      </div>
+      {modal && (
+        <Dialog key={modal} title={heading} close={close}>
+          {body}
+          {message && (
+            <p className="modalStatus" role="status">
+              {message}
+            </p>
+          )}
+          {alert && (
+            <p className="danger" role="alert">
+              {alert}
+            </p>
+          )}
+        </Dialog>
+      )}
+      {lib.conflict && (
+        <Dialog title="Two versions saved" close={() => lib.resolve(false)}>
+          <p>
+            The shared itinerary changed while you were editing. Download your
+            local copy before choosing which plan to keep.
+          </p>
+          <button className="outline" onClick={() => download(t)}>
+            Back up local copy
+          </button>
+          <div className="two">
+            <button className="outline" onClick={() => lib.resolve(false)}>
+              Use shared plan
+            </button>
+            <button className="primary" onClick={() => lib.resolve(true)}>
+              Use my edits
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {message && !modal && (
+        <div role="status" className="toast">
+          {message}
+        </div>
+      )}
+      <section className="print">
+        <h1>Atlas · {t.title}</h1>
+        <p>{range(t)}</p>
+        {stops.map((s, i) => (
+          <article key={s.id}>
+            {i > 0 && (
+              <p>
+                ↓ {s.mode} {s.journey?.summary}
+              </p>
+            )}
+            <h2>
+              {s.name} · {fmt(dateAt(t.date, days(t, i)))}
+            </h2>
+            {s.items.map((x) => (
+              <p key={x.id}>
+                {x.day < 0
+                  ? "Saved idea"
+                  : fmt(dateAt(t.date, days(t, i) + x.day))}{" "}
+                {x.time} {x.name}
+              </p>
+            ))}
+          </article>
+        ))}
+      </section>
+    </>
+  );
+}
+function ArrowRightMini() {
+  return <ArrowUpRight size={14} />;
+}
+import { ArrowUpRight } from "lucide-react";
+createRoot(document.getElementById("root")!).render(<App />);

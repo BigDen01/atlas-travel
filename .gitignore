@@ -1,0 +1,10 @@
+node_modules/
+.taste-skill/
+.env*
+!.env.example
+.qa/
+.cache/
+*.local
+.DS_Store
+*.log
+dist/

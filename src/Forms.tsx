@@ -1,0 +1,829 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  X,
+  Search,
+  MapPin,
+  ArrowRight,
+  Plane,
+  TrainFront,
+  Car,
+  Footprints,
+  Bike,
+  BusFront,
+  TramFront,
+  Ship,
+  TrainFrontTunnel,
+  ExternalLink,
+  Check,
+  Clock3,
+  ArrowUpRight,
+  CalendarDays,
+  Globe2,
+  ChevronRight,
+} from "lucide-react";
+import {
+  modes,
+  uid,
+  fmt,
+  dateAt,
+  days,
+  toStop,
+  newTrip,
+  duration,
+  clock,
+  isoDate,
+  type Trip,
+  type Place,
+  type Stop,
+  type Mode,
+  type Journey,
+  type Item,
+  type Entry,
+} from "./model";
+import {
+  localSearch,
+  findPlaces,
+  bookingSite,
+  routes,
+  shrink,
+  transit,
+  ticketLink,
+} from "./services";
+export const icons = {
+  Train: TrainFront,
+  Flight: Plane,
+  Bus: BusFront,
+  Car,
+  Walk: Footprints,
+  Bicycle: Bike,
+  Metro: TrainFrontTunnel,
+  Tram: TramFront,
+  Ferry: Ship,
+};
+export function Travel({ mode }: { mode: Mode }) {
+  const Icon = icons[mode] || TrainFront;
+  return <Icon size={17} />;
+}
+export function Dialog({
+  title,
+  close,
+  children,
+  wide = false,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  const el = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = el.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog
+      ref={el}
+      className={wide ? "wide" : ""}
+      aria-label={title}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === el.current) close();
+      }}
+    >
+      <section>
+        <div className="dialogHead">
+          <h2>{title}</h2>
+          <button
+            type="button"
+            className="icon"
+            aria-label="Close"
+            onClick={close}
+          >
+            <X />
+          </button>
+        </div>
+        {children}
+      </section>
+    </dialog>
+  );
+}
+export function SearchBox({
+  pick,
+  hint = "Search cities or stations",
+  auto = false,
+}: {
+  pick: (p: Place) => void;
+  hint?: string;
+  auto?: boolean;
+}) {
+  const [q, Q] = useState(""),
+    [places, list] = useState<Place[]>([]),
+    [message, say] = useState(""),
+    [open, show] = useState(auto),
+    [busy, wait] = useState(false);
+  const el = useRef<HTMLDivElement>(null),
+    seq = useRef(0);
+  useEffect(() => {
+    const out = (e: Event) => {
+      if (!el.current?.contains(e.target as Node)) show(false);
+    };
+    document.addEventListener("pointerdown", out);
+    return () => document.removeEventListener("pointerdown", out);
+  }, []);
+  useEffect(() => {
+    const n = ++seq.current;
+    say("");
+    wait(false);
+    localSearch(q)
+      .then((v) => {
+        if (n === seq.current) list(v);
+      })
+      .catch(() => list([]));
+  }, [q]);
+  async function online() {
+    if (!q.trim()) return;
+    show(true);
+    wait(true);
+    const n = ++seq.current;
+    try {
+      const v = await findPlaces(q);
+      if (seq.current === n) {
+        if (v.length) list(v);
+        say(
+          v.length
+            ? "Results from Transitous"
+            : "No matches. Try the city name or drop a pin on the map.",
+        );
+      }
+    } catch {
+      if (n === seq.current)
+        say("Online search unavailable. Try the local list or drop a map pin.");
+    } finally {
+      if (n === seq.current) wait(false);
+    }
+  }
+  return (
+    <div ref={el} className="searchbox">
+      <div className="field">
+        <Search size={18} />
+        <input
+          aria-label={hint}
+          autoFocus={auto}
+          placeholder={hint}
+          value={q}
+          onFocus={() => show(true)}
+          onChange={(e) => {
+            Q(e.target.value);
+            show(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void online();
+            }
+            if (e.key === "Escape") show(false);
+          }}
+        />
+        {q && (
+          <button type="button" aria-label="Clear search" onClick={() => Q("")}>
+            <X size={16} />
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="result">
+          {message && <small>{message}</small>}
+          {places.map((p, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => {
+                show(false);
+                Q("");
+                pick(p);
+              }}
+            >
+              <MapPin size={16} />
+              <span>
+                {p.name}
+                <small>{p.country}</small>
+              </span>
+            </button>
+          ))}
+          {q.trim() && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={online}
+              className="text"
+            >
+              <Globe2 size={16} />
+              {busy ? "Searching…" : "Search more places online"}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+export function TripForm({
+  old,
+  done,
+}: {
+  old?: Trip;
+  done: (t: Trip) => void;
+}) {
+  const [name, N] = useState(old?.title || ""),
+    [date, D] = useState(old?.date || ""),
+    [p, P] = useState<Place>();
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        done(
+          old
+            ? {
+                ...old,
+                title: name.trim(),
+                date,
+                stops:
+                  date === old.date
+                    ? old.stops
+                    : old.stops.map((s) => ({ ...s, journey: undefined })),
+              }
+            : newTrip(name.trim(), date, p ? [toStop(p)] : []),
+        );
+      }}
+    >
+      <label>
+        Trip name
+        <input
+          autoFocus
+          required
+          maxLength={100}
+          placeholder="A weekend in France"
+          value={name}
+          onChange={(e) => N(e.target.value)}
+        />
+      </label>
+      <label>
+        Start date <small>Optional</small>
+        <input type="date" value={date} onChange={(e) => D(e.target.value)} />
+      </label>
+      {!old && (
+        <div>
+          <b>Starting point</b>
+          {p ? (
+            <button type="button" className="row" onClick={() => P(undefined)}>
+              <MapPin />
+              {p.name}
+              <X />
+            </button>
+          ) : (
+            <SearchBox pick={P} hint="Where are you leaving from?" />
+          )}
+        </div>
+      )}
+      {old && old.date !== date && old.stops.some((s) => s.journey) && (
+        <p>
+          Changing the start date clears selected departures. Your stops and
+          notes stay in place.
+        </p>
+      )}
+      <button className="primary" disabled={!name.trim()}>
+        {old ? "Save changes" : "Create trip"}
+        <ArrowRight />
+      </button>
+    </form>
+  );
+}
+export function Transport({
+  value,
+  change,
+}: {
+  value: Mode;
+  change: (m: Mode) => void;
+}) {
+  return (
+    <div className="modegrid">
+      {modes.map((m) => (
+        <button
+          type="button"
+          key={m}
+          aria-pressed={value === m}
+          onClick={() => change(m)}
+        >
+          <Travel mode={m} />
+          {m}
+        </button>
+      ))}
+    </div>
+  );
+}
+export function StopForm({
+  start,
+  existing,
+  place,
+  save,
+  privateFields,
+}: {
+  start: boolean;
+  existing?: Stop;
+  place?: Place;
+  save: (s: Stop) => void;
+  privateFields: boolean;
+}) {
+  const [s, S] = useState<Stop | undefined>(
+    () => existing || (place ? toStop(place) : undefined),
+  );
+  if (!s)
+    return (
+      <div className="chooseplace">
+        <SearchBox auto pick={(a) => S(toStop(a))} />
+      </div>
+    );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (s.name.trim()) save(s);
+      }}
+    >
+      <label>
+        Place name
+        <input
+          required
+          value={s.name}
+          onChange={(e) => S({ ...s, name: e.target.value })}
+        />
+      </label>
+      <div className="between">
+        <small>
+          <MapPin size={14} /> {s.country}
+        </small>
+        {!existing && (
+          <button type="button" className="text" onClick={() => S(undefined)}>
+            Change place
+          </button>
+        )}
+      </div>
+      <label>
+        Nights at this stop
+        <input
+          type="number"
+          min={0}
+          max={365}
+          value={s.nights}
+          onChange={(e) => S({ ...s, nights: Number(e.target.value) })}
+        />
+      </label>
+      {!start && !existing && (
+        <div>
+          <b>How will you get there?</b>
+          <Transport value={s.mode} change={(mode) => S({ ...s, mode })} />
+        </div>
+      )}
+      {privateFields && (
+        <>
+          <label>
+            Personal notes <small>Only you</small>
+            <textarea
+              rows={2}
+              placeholder="Hotel, check-in details, reminders…"
+              value={s.note}
+              onChange={(e) => S({ ...s, note: e.target.value })}
+            />
+          </label>
+          <label>
+            Booking reference <small>Only you</small>
+            <input
+              value={s.booking}
+              onChange={(e) => S({ ...s, booking: e.target.value })}
+            />
+          </label>
+        </>
+      )}
+      <button className="primary" disabled={!s.name.trim()}>
+        <Check />
+        {existing ? "Save details" : start ? "Set starting point" : "Add stop"}
+      </button>
+    </form>
+  );
+}
+export function LegForm({
+  t,
+  i,
+  save,
+  locked,
+}: {
+  t: Trip;
+  i: number;
+  save: (mode: Mode, j?: Journey) => void;
+  locked: boolean;
+}) {
+  const a = t.stops[i - 1],
+    b = t.stops[i],
+    initial = dateAt(t.date, days(t, i));
+  const [mode, M] = useState(b.mode),
+    [date, D] = useState(initial || isoDate(new Date())),
+    [time, T] = useState("09:00"),
+    [busy, B] = useState(false),
+    [msg, S] = useState(""),
+    [found, F] = useState<Journey[]>([]),
+    [manual, A] = useState(""),
+    [end, E] = useState("");
+  const [seller, url] = bookingSite(a, b, mode),
+    j = b.journey,
+    ride = transit(mode),
+    air = mode === "Flight";
+  async function load() {
+    B(true);
+    S("");
+    F([]);
+    try {
+      const r = await routes(a, b, mode, date, time);
+      F(r);
+      if (!r.length)
+        S(
+          "No matching service found. Try another time, enter details, or check the operator.",
+        );
+    } catch (e) {
+      S((e as Error).message);
+    } finally {
+      B(false);
+    }
+  }
+  const safeLink =
+    mode === j?.mode && j?.link && /^https:\/\//i.test(j.link) ? j.link : null;
+  return (
+    <div className="stack">
+      <div className="legHeading">
+        {a.name}
+        <ArrowRight />
+        {b.name}
+      </div>
+      {j && (
+        <article className="ticket">
+          {j.start && (
+            <small>
+              {new Date(j.start).toLocaleDateString("en-GB", {
+                timeZone: a.tz,
+                dateStyle: "medium",
+              })}
+            </small>
+          )}
+          <b>{j.summary}</b>
+          {j.lines.map((l, k) => (
+            <small key={k}>{l}</small>
+          ))}
+          {j.stops.length > 0 && (
+            <details>
+              <summary>Intermediate stops</summary>
+              {j.stops.join(" · ")}
+            </details>
+          )}
+        </article>
+      )}
+      {!locked && (
+        <>
+          <fieldset disabled={busy}>
+            <Transport
+              value={mode}
+              change={(m) => {
+                M(m);
+                F([]);
+                S("");
+              }}
+            />
+            <div className="two">
+              <label>
+                Departure date
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(e) => {
+                    D(e.target.value);
+                    F([]);
+                  }}
+                />
+              </label>
+              <label>
+                Time at origin
+                <input
+                  type="time"
+                  value={time}
+                  onChange={(e) => {
+                    T(e.target.value);
+                    F([]);
+                  }}
+                />
+              </label>
+            </div>
+          </fieldset>
+          {!a.tz && (
+            <small>
+              Times use the device time zone. Search online for a station with
+              local time zone data.
+            </small>
+          )}
+          {!air && (
+            <button
+              className="primary"
+              disabled={!date || !time || busy}
+              onClick={load}
+            >
+              <Search />
+              {busy
+                ? "Finding routes…"
+                : ride
+                  ? "Search departures"
+                  : "Calculate route"}
+            </button>
+          )}
+          {msg && <p role="status">{msg}</p>}
+          {found.map((r, k) => (
+            <button className="ticket" key={k} onClick={() => save(mode, r)}>
+              <b>
+                {clock(r.start, a.tz)} – {clock(r.end, b.tz)} ·{" "}
+                {duration(r.minutes)}
+              </b>
+              <strong>
+                {r.summary} <ChevronRight />
+              </strong>
+              {r.lines.map((v, j) => (
+                <small key={j}>{v}</small>
+              ))}
+              <small>Transitous · Select this route</small>
+            </button>
+          ))}
+          {(ride || air) && (
+            <details>
+              <summary>Enter ticket details manually</summary>
+              <label>
+                Service or flight number
+                <input value={manual} onChange={(e) => A(e.target.value)} />
+              </label>
+              <label>
+                Arrival time at destination
+                <input
+                  type="time"
+                  value={end}
+                  onChange={(e) => E(e.target.value)}
+                />
+              </label>
+              <button
+                className="outline"
+                disabled={!manual || !date || !time || busy}
+                onClick={() =>
+                  save(mode, {
+                    mode,
+                    path: [],
+                    summary: manual,
+                    lines: [
+                      fmt(date, true) +
+                        " · " +
+                        time +
+                        " → " +
+                        (end || "Arrival open"),
+                    ],
+                    minutes: 0,
+                    start: "",
+                    end: "",
+                    stops: [],
+                  })
+                }
+              >
+                Save ticket details
+              </button>
+            </details>
+          )}
+          <button
+            className="outline"
+            disabled={busy}
+            onClick={() => save(mode)}
+          >
+            {j ? "Replace departure with " : "Use "}
+            {mode.toLowerCase()} estimate
+          </button>
+        </>
+      )}
+      {(ride || air) && (
+        <section className="booking">
+          <small>Check current prices with the seller</small>
+          <a
+            href={ticketLink(a, b, mode, date)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Search {air ? "flights" : "tickets"} <ExternalLink />
+          </a>
+          <a href={safeLink || url} target="_blank" rel="noreferrer">
+            {safeLink ? "Visit operator" : seller}
+            <ArrowUpRight />
+          </a>
+        </section>
+      )}
+    </div>
+  );
+}
+export function ActivityForm({
+  stop,
+  old,
+  place,
+  day,
+  save,
+}: {
+  stop: Stop;
+  old?: Item;
+  place?: Place;
+  day: number;
+  save: (x: Item) => void;
+}) {
+  const [x, X] = useState<Item>(
+    () =>
+      old || {
+        id: uid(),
+        day,
+        time: "",
+        name: place?.name || "",
+        xy: place?.xy,
+      },
+  );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(x);
+      }}
+    >
+      <label>
+        Activity
+        <input
+          required
+          autoFocus
+          value={x.name}
+          placeholder="Museum, café, train…"
+          onChange={(e) => X({ ...x, name: e.target.value })}
+        />
+      </label>
+      <div className="two">
+        <label>
+          Plan for
+          <select
+            value={x.day}
+            onChange={(e) => X({ ...x, day: +e.target.value })}
+          >
+            <option value="-1">Saved for later</option>
+            {Array.from({ length: stop.nights + 1 }, (_, i) => (
+              <option key={i} value={i}>
+                Day {i + 1} in {stop.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Time (optional)
+          <input
+            type="time"
+            value={x.time}
+            onChange={(e) => X({ ...x, time: e.target.value })}
+          />
+        </label>
+      </div>
+      <button className="primary" disabled={!x.name.trim()}>
+        <Check />
+        Save activity
+      </button>
+    </form>
+  );
+}
+export function JournalForm({
+  t,
+  selected,
+  old,
+  save,
+}: {
+  t: Trip;
+  selected: number;
+  old?: Entry;
+  save: (e: Entry) => void;
+}) {
+  const [entry, A] = useState<Entry>(
+    () =>
+      old || {
+        id: uid(),
+        date: isoDate(new Date()),
+        stop: t.stops[selected]?.name || "",
+        text: "",
+        photos: [],
+      },
+  );
+  const [busy, B] = useState(false),
+    [error, E] = useState("");
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save(entry);
+      }}
+    >
+      <div className="two">
+        <label>
+          Place
+          <select
+            value={entry.stop}
+            onChange={(e) => A({ ...entry, stop: e.target.value })}
+          >
+            <option value="">Entire trip</option>
+            {t.stops.map((s) => (
+              <option key={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Date
+          <input
+            type="date"
+            value={entry.date}
+            onChange={(e) => A({ ...entry, date: e.target.value })}
+          />
+        </label>
+      </div>
+      <label>
+        Journal entry <small>Private</small>
+        <textarea
+          rows={5}
+          autoFocus
+          value={entry.text}
+          placeholder="What do you want to remember?"
+          onChange={(e) => A({ ...entry, text: e.target.value })}
+        />
+      </label>
+      <label>
+        Photos
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          disabled={busy}
+          onChange={async (e) => {
+            B(true);
+            E("");
+            try {
+              for (const f of Array.from(e.target.files || [])) {
+                const src = await shrink(f);
+                A((v) => ({
+                  ...v,
+                  photos: [...v.photos, { src, id: uid(), shared: false }],
+                }));
+              }
+            } catch {
+              E("Could not read a photo. Try a JPEG or PNG.");
+            } finally {
+              B(false);
+            }
+          }}
+        />
+      </label>
+      {entry.photos.map((p) => (
+        <div className="photoRow" key={p.id}>
+          <img src={p.src} alt="Entry" />
+          <label>
+            <input
+              type="checkbox"
+              checked={p.shared}
+              onChange={() =>
+                A({
+                  ...entry,
+                  photos: entry.photos.map((photo) =>
+                    photo === p ? { ...p, shared: !p.shared } : photo,
+                  ),
+                })
+              }
+            />
+            Include in live link
+          </label>
+          <button
+            type="button"
+            className="icon"
+            aria-label="Remove photo"
+            onClick={() =>
+              A({ ...entry, photos: entry.photos.filter((x) => x !== p) })
+            }
+          >
+            <X />
+          </button>
+        </div>
+      ))}
+      {error && <p>{error}</p>}
+      <button
+        className="primary"
+        disabled={busy || (!entry.text.trim() && !entry.photos.length)}
+      >
+        {busy ? "Preparing photos…" : "Save entry"}
+      </button>
+    </form>
+  );
+}

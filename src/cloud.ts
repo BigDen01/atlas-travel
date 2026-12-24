@@ -1,0 +1,92 @@
+import { createClient } from "@supabase/supabase-js";
+import { strFromU8, strToU8, deflateSync, inflateSync } from "fflate";
+import {
+  type PublicTrip,
+  type Trip,
+  sharedTrip,
+  publishable,
+  mergePlan,
+  validTrip,
+} from "./model";
+export const base = location.origin + location.pathname;
+const service = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+export const cloud =
+  service && import.meta.env.VITE_SUPABASE_ANON_KEY
+    ? createClient(service, import.meta.env.VITE_SUPABASE_ANON_KEY, {
+        auth: { detectSessionInUrl: false, storageKey: "atlas.session" },
+      })
+    : null;
+export const trackingUrl = (key: string) =>
+  service + "/functions/v1/atlas-track?device=" + key;
+export const hash = new URLSearchParams(location.hash.slice(1));
+export const role = hash.has("edit")
+  ? "edit"
+  : hash.has("view")
+    ? "view"
+    : hash.has("copy")
+      ? "copy"
+      : "owner";
+export const token = hash.get(role);
+export async function rpc(fn: string, params: Record<string, unknown> = {}) {
+  if (!cloud) throw Error("Atlas Cloud is not connected.");
+  const { data, error } = await cloud.rpc("atlas_" + fn, params);
+  if (error) throw Error(error.message);
+  return data;
+}
+export function snapshot(trip: Trip) {
+  const shared = publishable(trip);
+  shared.photos = [];
+  for (const s of shared.stops)
+    if (s.journey) {
+      s.journey = {
+        ...s.journey,
+        path: s.journey.path.filter(
+          (_, i, a) => i === a.length - 1 || i % Math.ceil(a.length / 80) === 0,
+        ),
+      };
+    }
+  const bytes = deflateSync(strToU8(JSON.stringify(shared)));
+  if (bytes.length > 42000)
+    throw Error(
+      "This itinerary is too large for a snapshot link. Use Print to save a PDF.",
+    );
+  let data = "";
+  for (const n of bytes) data += String.fromCharCode(n);
+  return base + "#copy=" + encodeURIComponent(btoa(data));
+}
+export function openSnapshot(payload: string) {
+  if (payload.length > 62000) throw Error("Invalid link");
+  const bytes = Uint8Array.from(atob(payload), (x) => x.charCodeAt(0));
+  const t = sharedTrip(
+    JSON.parse(strFromU8(inflateSync(bytes, { out: new Uint8Array(3000000) }))),
+  );
+  if (!validTrip(t)) throw Error("Invalid trip");
+  return t;
+}
+export type Remote = {
+  id: string;
+  rev: number;
+  plan: PublicTrip;
+  private_data?: Trip;
+  viewer?: string;
+  editor?: string;
+  device?: string;
+};
+export const unpack = (row: Remote) =>
+  row.private_data
+    ? mergePlan(row.private_data, row.plan)
+    : sharedTrip(row.plan);
+export async function push(trip: Trip, rev: number) {
+  if (role === "edit")
+    return rpc("edit", {
+      access_id: token,
+      expected: rev,
+      new_plan: publishable(trip),
+    });
+  return rpc("save", {
+    trip_id: trip.id,
+    expected: rev,
+    new_plan: publishable(trip),
+    new_private: trip,
+  });
+}
