@@ -81,6 +81,7 @@ import {
   Travel,
   Dialog,
 } from "./Forms";
+import { OwnerAccess } from "./OwnerAccess";
 import { Album } from "./Album";
 import { Wrap } from "./Wrap";
 import AtlasMap, { useLines } from "./Map";
@@ -181,6 +182,27 @@ function App() {
     page === "world" ? collection : undefined,
   );
   useEffect(() => {
+    if (owner && cloud) {
+      const params = new URLSearchParams(location.search);
+      const fragment = new URLSearchParams(location.hash.slice(1));
+      if (params.has("error") || fragment.has("error")) {
+        history.replaceState(null, "", base);
+        setModal("settings");
+        S(
+          "This sign-in link is invalid or has already been used. Sign in with your Atlas password or request a fresh link.",
+        );
+      } else if (params.has("code")) {
+        void cloud.auth.getSession().then(({ data }) => {
+          history.replaceState(null, "", base);
+          if (!data.session) {
+            setModal("settings");
+            S(
+              "Open the newest email link in the browser that requested it, or use your Atlas password.",
+            );
+          }
+        });
+      }
+    }
     window.addEventListener("hashchange", () => location.reload());
     const on = () => O(navigator.onLine),
       installFn = (e: Event) => {
@@ -1274,52 +1296,33 @@ function App() {
             <Cloud /> Atlas Cloud
           </h3>
           {cloud ? (
-            account ? (
-              <>
+            <>
+              {account && (
                 <p>
                   {account} · {lib.status}
                 </p>
-                <button
-                  className="outline"
-                  onClick={() =>
-                    run(async () => {
-                      await cloud!.auth.signOut();
-                      location.reload();
-                    })
-                  }
-                >
-                  Sign out
-                </button>
-                <small>Offline trips stay on this device.</small>
-              </>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  void run(async () => {
-                    const { error } = await cloud!.auth.signInWithOtp({
-                      email: String(f.get("email")),
-                      options: { shouldCreateUser: false },
-                    });
-                    if (error) throw error;
-                    flash("Open the sign-in link in this browser to finish.");
-                  });
-                }}
-              >
-                <label>
-                  Owner email
-                  <input name="email" type="email" required />
-                </label>
-                <small>
-                  Open the email link in the same browser on the published site.
-                  Signing in syncs the trips saved on this device.
-                </small>
-                <button disabled={pending} className="primary">
-                  Email sign-in link
-                </button>
-              </form>
-            )
+              )}
+              <OwnerAccess key={account} account={account} />
+              {account && (
+                <>
+                  <button
+                    className="outline"
+                    onClick={() =>
+                      run(async () => {
+                        const { error } = await cloud!.auth.signOut({
+                          scope: "local",
+                        });
+                        if (error) throw error;
+                        location.reload();
+                      })
+                    }
+                  >
+                    Sign out
+                  </button>
+                  <small>Offline trips stay on this device.</small>
+                </>
+              )}
+            </>
           ) : (
             <>
               <p>

@@ -15,7 +15,8 @@ export const cloud =
     ? createClient(service, import.meta.env.VITE_SUPABASE_ANON_KEY, {
         auth: {
           detectSessionInUrl:
-            !location.hash &&
+            !new URLSearchParams(location.hash.slice(1)).has("access_token") &&
+            !/(^#|&)(copy|edit|view)=/.test(location.hash) &&
             !!new URLSearchParams(location.search).get("code"),
           flowType: "pkce",
           storageKey: "atlas.session",

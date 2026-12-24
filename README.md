@@ -40,14 +40,14 @@ Use Node.js 22.12 or newer and npm. Run `npm ci`, then `npm run dev`. Run `npm t
 
 Use a new Supabase Free project. Avoid paid upgrades and turn off public signups in **Authentication**. Create exactly one confirmed user for the owner in **Authentication → Users**, using a unique password. Run [setup.sql](supabase/setup.sql) once in that project's SQL editor. It binds the application to that user. No other user can create cloud trips. The private schema must stay outside the exposed schemas.
 
-Set the Auth Site URL to the exact published address, including the trailing slash. The built-in email service must be able to reach your owner address. Create a local **.env.production.local** with the Supabase project URL and its browser-safe publishable key.
+Set the Auth Site URL and an allowed redirect URL to the exact published address, including the trailing slash. The built-in email service must be able to reach your owner address. Create a local **.env.production.local** with the Supabase project URL and its browser-safe publishable key.
 
 ```
 VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
 VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
 ```
 
-Never put a secret or service-role key in a Vite variable. Build and publish again. Open **Settings**, enter the owner email, choose **Email sign-in link**, then open the link in the same browser and profile that requested it. Check **Synced**. Existing local trips upload on sign-in. The sample stays local until edited. For a live test, use a fictional trip, open a viewer link in another browser, edit through a separate editor link, then disable both. Verify a private note never appears in the shared view. Photos are stored as compressed images in the database with trip records. Free project storage is finite, so keep images small, export backups, and monitor usage in Supabase. Inactive free projects can pause. Restore them in the Supabase dashboard if links stop updating.
+Never put a secret or service-role key in a Vite variable. Build and publish again. Open **Settings** and sign in with your Atlas owner email and password. Once signed in, choose **Set your Atlas password** to update it. For email access, choose **Use an email link instead** and open only the newest link in the same browser and profile that requested it. Repeated requests can invalidate old links and hit the email rate limit. Check **Synced**. Existing local trips upload on sign-in. The sample stays local until edited. For a live test, use a fictional trip, open a viewer link in another browser, edit through a separate editor link, then disable both. Verify a private note never appears in the shared view. Photos are stored as compressed images in the database with trip records. Free project storage is finite, so keep images small, export backups, and monitor usage in Supabase. Inactive free projects can pause. Restore them in the Supabase dashboard if links stop updating.
 
 ## Recording
 
