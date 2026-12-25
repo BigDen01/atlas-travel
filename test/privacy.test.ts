@@ -11,6 +11,11 @@ test("sharing, sync conflicts, GPS isolation and revocation", async () => {
         "'); create role anon; create role authenticated; create role service_role;create function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.uid',true),'')::uuid$$;",
     );
     await db.exec(readFileSync("supabase/setup.sql", "utf8"));
+    await db.exec(`create schema realtime;
+      create table realtime.notices(payload jsonb, event text, topic text, private boolean);
+      create function realtime.send(jsonb,text,text,boolean) returns void language sql as
+      $$insert into realtime.notices values ($1,$2,$3,$4)$$;`);
+    await db.exec(readFileSync("supabase/collaboration.sql", "utf8"));
     const call = async (sql: string, params: unknown[] = []) =>
       (
         await db.query<{ v: any }>(
@@ -58,7 +63,23 @@ test("sharing, sync conflicts, GPS isolation and revocation", async () => {
       "reset role;set role authenticated;set test.uid='" + id + "'",
     );
     expect((await call("track($1)", [id])).length).toBe(1);
+    const { room } = await call("read($1,false)", [view]);
+    expect(room).toBeTruthy();
+    expect([id, view, edit, gps]).not.toContain(room);
+    expect((await call("list()"))[0].room).toBe(room);
     await call("access($1,'viewer',false)", [id]);
+    expect((await call("read($1,true)", [edit])).room).not.toBe(room);
+    await db.exec("reset role");
+    const messages = (await db.query("select * from realtime.notices")).rows;
+    expect(messages.length).toBe(5);
+    for (const m of messages)
+      expect(m).toEqual({
+        topic: "atlas:" + room,
+        event: "refresh",
+        payload: {},
+        private: false,
+      });
+    await db.exec("set role authenticated");
     expect(await call("read($1,false)", [view])).toBe(null);
     await expect(call("image($1,$2,$3)", [id, view, photo])).rejects.toThrow();
     await call("remove_photo($1,$2)", [id, photo]);

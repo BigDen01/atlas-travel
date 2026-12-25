@@ -34,7 +34,15 @@ Open **Photos & shared album** from a trip or the journal. Choose up to 20 photo
 
 **Share → Copy snapshot link** creates a view-only copy in the URL fragment. It omits photos, private notes, booking codes and recorded GPS tracks. It includes planned stops, dates, activities and ticket details. Anyone who receives it can read or forward it. A snapshot cannot be revoked. Copy a new one to send changes. For long trips use **Download itinerary PDF**. When printing a shared URL, disable browser headers and footers.
 
-When cloud sync is configured, **Enable link** creates a live viewer or editor invitation. A viewer sees selected shared photos and saved itinerary updates. An editor can change the itinerary of that trip. Treat the unguessable editor link like a password. Only send it to collaborators you trust. Disable the link to revoke access for all holders of that link. Issue a new link to re-invite a smaller group. Changes refresh while Atlas is open, normally within about 20 seconds. Owner-only notes and GPS are separate. Save a backup before resolving concurrent changes.
+When cloud sync is configured, **Enable link** creates a live viewer or editor invitation. A viewer sees selected shared photos and saved itinerary updates. An editor can change the itinerary of that trip. Treat the unguessable editor link like a password. Only send it to collaborators you trust. Disable the link to revoke access for all holders of that link. Issue a new link to re-invite a smaller group. Owner-only notes and GPS are separate.
+
+### Plan together
+
+Open a shared trip and select **Live** (the people icon on small screens) to see other sessions and choose a display name for this trip. Each open tab counts once. Names and presence labels are self-reported, so use the invitation controls to manage access. Changes appear after saving, with an editing indicator while a form is open. Drafts stay local. Snapshots and PDFs stay fixed.
+
+Atlas compares changes with the version you started from. Different fields merge automatically, including separate edits to one activity. For conflicting values, incompatible stop orders, or deleting something another person changed, **Review overlapping edits** lets you choose each value. Keep your editor tab open until it syncs, especially offline. Owner changes are saved on this device. Invited editors have an in-memory queue for the current tab only.
+
+A database trigger sends an empty refresh signal on commit. Clients re-read through the normal access-checked functions and check periodically (20 seconds) and on reconnect in case a signal was missed. The owner and valid link holders receive a random room ID separate from the trip ID and credentials. Revoking a link rotates the room. Supabase Broadcast and Presence use public topics with unguessable names, not authenticated identities. Anyone who knows the current topic could observe or imitate presence and request refreshes. No trip document, draft, GPS data, invitation key or email is sent in these messages. The presence payload includes a display name, role and editing target (a stop UUID or form type). Only validated database calls can read or change an itinerary.
 
 ## Run locally
 
@@ -43,6 +51,8 @@ Use Node.js 22.12 or newer and npm. Run `npm ci`, then `npm run dev`. Run `npm t
 ## Cloud setup
 
 Use a new Supabase Free project. Avoid paid upgrades and turn off public signups in **Authentication**. Create exactly one confirmed user for the owner in **Authentication → Users**, using a unique password. Run [setup.sql](supabase/setup.sql) once in that project's SQL editor. It binds the application to that user. No other user can create cloud trips. The private schema must stay outside the exposed schemas.
+
+Run [collaboration.sql](supabase/collaboration.sql) after setup to enable live collaboration. For existing installations run only that migration. It requires Supabase Realtime with Broadcast and Presence available on public topics. Do not add the private trips table to a public replication feed. Without Realtime the periodic sync still works.
 
 Set the Auth Site URL and an allowed redirect URL to the exact published address, including the trailing slash. The built-in email service must be able to reach your owner address. Create a local **.env.production.local** with the Supabase project URL and its browser-safe publishable key.
 

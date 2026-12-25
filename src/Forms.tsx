@@ -75,7 +75,7 @@ export function Dialog({
   wide = false,
 }: {
   title: string;
-  close: () => void;
+  close?: () => void;
   children: ReactNode;
   wide?: boolean;
 }) {
@@ -90,22 +90,27 @@ export function Dialog({
       ref={el}
       className={wide ? "wide" : ""}
       aria-label={title}
-      onCancel={close}
+      onCancel={(e) => {
+        if (!close) e.preventDefault();
+        else close();
+      }}
       onClick={(e) => {
-        if (e.target === el.current) close();
+        if (e.target === el.current) close?.();
       }}
     >
       <section>
         <div className="dialogHead">
           <h2>{title}</h2>
-          <button
-            type="button"
-            className="icon"
-            aria-label="Close"
-            onClick={close}
-          >
-            <X />
-          </button>
+          {close && (
+            <button
+              type="button"
+              className="icon"
+              aria-label="Close"
+              onClick={close}
+            >
+              <X />
+            </button>
+          )}
         </div>
         {children}
       </section>

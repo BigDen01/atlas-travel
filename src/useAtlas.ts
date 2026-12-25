@@ -7,7 +7,6 @@ import {
   uid,
   newTrip,
   validTrip,
-  mergePlan,
 } from "./model";
 import {
   cloud,
@@ -19,7 +18,11 @@ import {
   unpack,
   type Remote,
 } from "./cloud";
+import { mergeTrip, same } from "./merge";
+type Review = { base?: Trip; local: Trip; shared: Trip };
 type State = {
+  bases?: Record<string, Trip | undefined>;
+  reviews?: Record<string, Review | undefined>;
   trips: Trip[];
   active: string;
   rev: Record<string, number>;
@@ -39,7 +42,8 @@ export function useAtlas() {
     [account, login] = useState(""),
     [links, linkState] = useState<Record<string, Remote>>({}),
     [fixes, changeFixes] = useState<[number, number, string][]>([]),
-    [conflict, setConflict] = useState<Remote>();
+    [guestRoom, setGuestRoom] = useState<string>();
+  const conflict = Object.values(state?.reviews || {}).find(Boolean);
   const data = useRef<State | undefined>(undefined),
     timer = useRef<number | undefined>(undefined),
     inSync = useRef(false),
@@ -59,8 +63,10 @@ export function useAtlas() {
         })
         .catch(() => statusText("Storage full · export now"));
   }
+  const syncRef = useRef<() => void>(() => {});
+  syncRef.current = sync;
   async function sync() {
-    if (!cloud || role === "copy" || (owner && !account) || conflict) return;
+    if (!cloud || role === "copy" || (owner && !account)) return;
     if (!navigator.onLine) {
       statusText("Offline");
       return;
@@ -77,10 +83,12 @@ export function useAtlas() {
         ? await rpc("list")
         : [await rpc("read", { access_id: token, editing: role === "edit" })];
       if (!owner && !rows[0]) {
+        setGuestRoom(undefined);
         setError("This link has been disabled or is no longer valid.");
         return;
       }
       setError("");
+      if (!owner) setGuestRoom(rows[0].room);
       if (owner) {
         linkState(Object.fromEntries(rows.map((r) => [r.id, r])));
         const v = data.current!,
@@ -100,19 +108,37 @@ export function useAtlas() {
         }
       }
       for (const row of rows) {
-        if (!row || data.current?.rev[row.id] === row.rev) continue;
+        if (
+          !row ||
+          (data.current?.rev[row.id] || 0) >= row.rev ||
+          data.current?.reviews?.[row.id]
+        )
+          continue;
         const remote = unpack(row);
         if (!validTrip(remote)) throw Error("Invalid cloud trip");
         const s = data.current || starting(remote);
-        if (s.dirty[row.id]) {
-          setConflict(row);
-          statusText("Review edits");
-          return;
+        const id = row.id,
+          local = s.trips.find((t) => t.id === id),
+          base = s.bases?.[id];
+        let next = remote,
+          review: Review | undefined;
+        if (s.dirty[id] && local) {
+          const result = base && mergeTrip(base, local, remote);
+          if (!result || result.differences.length) {
+            review = { base, local, shared: remote };
+            next = local;
+          } else next = result.trip;
         }
+        const dirty = !!review || !same(next, remote);
         save({
           ...s,
-          trips: [remote, ...s.trips.filter((t) => t.id !== row.id)],
-          rev: { ...s.rev, [row.id]: row.rev },
+          trips: local
+            ? s.trips.map((t) => (t.id === id ? next : t))
+            : [next, ...s.trips],
+          rev: { ...s.rev, [id]: row.rev },
+          bases: { ...s.bases, [id]: dirty ? remote : undefined },
+          dirty: { ...s.dirty, [id]: dirty },
+          reviews: { ...s.reviews, [id]: review },
         });
       }
       current = data.current;
@@ -133,34 +159,53 @@ export function useAtlas() {
         };
         save(current);
       }
-      for (const trip of current.trips) {
-        if (!current.dirty[trip.id] || trip.sample) continue;
-        const rev = await push(trip, current.rev[trip.id] || 0);
+      for (const { id } of current.trips) {
+        const before = data.current!;
+        const trip = before.trips.find((t) => t.id === id);
+        if (!trip || !before.dirty[id] || before.reviews?.[id] || trip.sample)
+          continue;
+        if (before.rev[id] && !rows.some((r) => r.id === id)) {
+          statusText("Trip removed · export your edits");
+          continue;
+        }
+        const rev = await push(trip, before.rev[id] || 0);
         const s = data.current!;
+        const latest = s.trips.find((v) => v.id === id);
+        if (!latest) continue;
+        const dirty = latest !== trip;
         save({
           ...s,
-          rev: { ...s.rev, [trip.id]: rev },
-          dirty: {
-            ...s.dirty,
-            [trip.id]: s.trips.find((v) => v.id === trip.id) !== trip,
-          },
+          rev: { ...s.rev, [id]: rev },
+          dirty: { ...s.dirty, [id]: dirty },
+          bases: { ...s.bases, [id]: dirty ? trip : undefined },
         });
       }
       if (owner && rows.some((r) => r.id === current!.active && r.device))
         changeFixes(await rpc("track", { trip_id: current.active }));
       else changeFixes([]);
-      statusText(owner ? "Synced" : "Shared trip");
+      statusText(
+        Object.values(data.current?.reviews || {}).some(Boolean)
+          ? "Review edits"
+          : Object.values(data.current?.dirty || {}).some(Boolean)
+            ? "Pending sync"
+            : owner
+              ? "Synced"
+              : "Shared trip",
+      );
     } catch (e) {
       const s = (e as Error).message;
       if (!owner && !data.current)
         setError("Cannot open this trip. Check your connection and the link.");
       statusText(owner ? "Saved locally · sync paused" : "Sync interrupted");
-      if (s.includes("conflict")) statusText("Sync conflict · retrying");
+      if (s.includes("conflict")) {
+        pending.current = true;
+        statusText("Checking new edits");
+      }
     } finally {
       inSync.current = false;
       if (pending.current) {
         pending.current = false;
-        setTimeout(sync, 500);
+        setTimeout(() => syncRef.current(), 120);
       }
     }
   }
@@ -211,20 +256,43 @@ export function useAtlas() {
   }, [account, !!state, conflict, state?.active]);
   useEffect(() => {
     if (!state || !Object.values(state.dirty).some(Boolean)) return;
-    const id = setTimeout(sync, 700);
+    const id = setTimeout(() => syncRef.current(), 50);
     return () => clearTimeout(id);
   }, [state, account]);
+  // Link editors keep changes in memory until the server confirms the write.
+  const unsavedGuest =
+    role === "edit" && Object.values(state?.dirty || {}).some(Boolean);
+  useEffect(() => {
+    if (!unsavedGuest || error) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsavedGuest, error]);
   function choose(t: Trip) {
     save({ ...data.current!, active: t.id });
     changeFixes([]);
   }
-  function put(t: Trip) {
+  function put(t: Trip, source = state?.trips.find((v) => v.id === t.id)) {
     if (!canEdit) return;
     const s = data.current!;
-    const trip = { ...t, sample: false };
+    const current = s.trips.find((v) => v.id === t.id);
+    if (s.reviews?.[t.id] || (source && !current)) return;
+    let trip: Trip = { ...t, sample: false };
+    let review: Review | undefined;
+    if (source && current && source !== current) {
+      const result = mergeTrip(source, trip, current);
+      if (result.differences.length)
+        review = { base: source, local: trip, shared: current };
+      else trip = result.trip;
+    }
     save({
       ...s,
       active: t.id,
+      bases: { ...s.bases, [t.id]: s.dirty[t.id] ? s.bases?.[t.id] : current },
+      reviews: { ...s.reviews, [t.id]: review },
       trips: [trip, ...s.trips.filter((v) => v.id !== t.id)],
       dirty: { ...s.dirty, [t.id]: true },
     });
@@ -232,11 +300,12 @@ export function useAtlas() {
   }
   async function remove(t: Trip) {
     if (!owner) return;
-    const s = data.current!;
+    let s = data.current!;
     if (s.rev[t.id]) {
       if (!account || !navigator.onLine)
         throw Error("Sign in and reconnect to remove this synced trip.");
       await rpc("delete", { trip_id: t.id });
+      s = data.current!;
     }
     const trips = s.trips.filter((x) => x.id !== t.id);
     if (!trips.length) trips.push(newTrip("My next trip"));
@@ -244,7 +313,15 @@ export function useAtlas() {
       dirty = { ...s.dirty };
     delete rev[t.id];
     delete dirty[t.id];
-    save({ ...s, trips, active: trips[0].id, rev, dirty });
+    save({
+      ...s,
+      trips,
+      active: trips[0].id,
+      rev,
+      dirty,
+      bases: { ...s.bases, [t.id]: undefined },
+      reviews: { ...s.reviews, [t.id]: undefined },
+    });
   }
   async function access(kind: string, enabled: boolean) {
     const s = data.current!,
@@ -256,34 +333,27 @@ export function useAtlas() {
     }
     const code = await rpc("access", { trip_id: id, kind, enabled });
     linkState((prev) => ({ ...prev, [id]: { ...prev[id], [kind]: code } }));
+    void syncRef.current();
     if (kind === "device" && !enabled) changeFixes([]);
   }
-  function resolve(keepLocal: boolean) {
+  function resolve(choices: boolean[]) {
     if (!conflict) return;
+    const { base, local, shared } = conflict;
     const s = data.current!,
-      id = conflict.id,
-      remote = unpack(conflict),
-      local = s.trips.find((t) => t.id === id)!;
-    const reconciled = owner
-      ? {
-          ...mergePlan(local, conflict.plan),
-          entries: [
-            ...local.entries,
-            ...remote.entries.filter(
-              (a) => !local.entries.some((b) => a.id === b.id),
-            ),
-          ],
-        }
-      : remote;
+      id = local.id;
+    const next = base
+      ? mergeTrip(base, local, shared, choices).trip
+      : choices[0]
+        ? local
+        : shared;
+    const dirty = !same(s.bases?.[id], next);
     save({
       ...s,
-      trips: s.trips.map((t) =>
-        t.id === id ? (keepLocal ? local : reconciled) : t,
-      ),
-      rev: { ...s.rev, [id]: conflict.rev },
-      dirty: { ...s.dirty, [id]: keepLocal || owner },
+      trips: s.trips.map((v) => (v.id === id ? next : v)),
+      dirty: { ...s.dirty, [id]: dirty },
+      bases: { ...s.bases, [id]: dirty ? s.bases?.[id] : undefined },
+      reviews: { ...s.reviews, [id]: undefined },
     });
-    setConflict(undefined);
   }
   const trip = state?.trips.find((t) => t.id === state.active);
   const live: Track[] = [];
@@ -313,6 +383,16 @@ export function useAtlas() {
     live,
     fixes,
     conflict,
+    room:
+      (!error &&
+        (owner
+          ? account &&
+            trip &&
+            (links[trip.id]?.editor || links[trip.id]?.viewer)
+            ? links[trip.id].room
+            : undefined
+          : guestRoom)) ||
+      undefined,
     resolve,
   };
 }

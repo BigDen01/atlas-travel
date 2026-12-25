@@ -83,6 +83,7 @@ import {
   Travel,
   Dialog,
 } from "./Forms";
+import { useRoom, Participants, Editing, ReviewEdits } from "./Collaboration";
 import { OwnerAccess } from "./OwnerAccess";
 import { Album } from "./Album";
 import { Wrap } from "./Wrap";
@@ -162,7 +163,8 @@ function App() {
   const [page, pageTo] = useState<Page>("trip"),
     [modal, setModal] = useState<Modal>(),
     [detail, showDetail] = useState(false),
-    [selected, I] = useState(0),
+    [selected, I] = useState(""),
+    [draft, startDraft] = useState<Trip>(),
     [leg, L] = useState(1),
     [day, D] = useState(0),
     [entry, J] = useState<Entry>(),
@@ -250,6 +252,32 @@ function App() {
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
   }, [detail, page, t?.id]);
+  const editing = !canEdit
+    ? ""
+    : modal === "leg"
+      ? draft?.stops[leg]?.id
+      : modal === "rename"
+        ? "title"
+        : modal === "add"
+          ? "add"
+          : modal === "activity" || modal === "edit"
+            ? selected
+            : "";
+  const collaboration = useRoom(lib.room, t?.id, editing || "", lib.sync);
+  // If somebody removes a stop, don't silently redirect its open detail
+  // panel to a different city. The form still has its original snapshot.
+  useEffect(() => {
+    if (!detail || !selected || !t || modal) return;
+    const current = t.stops.find((s) => s.id === selected);
+    if (!current) {
+      showDetail(false);
+      I("");
+      D(0);
+    } else if (day > current.nights) D(current.nights);
+  }, [detail, selected, t, modal, day]);
+  const indicators = (target?: string) => (
+    <Editing people={collaboration.people} target={target} />
+  );
   if (lib.error)
     return (
       <main className="notice">
@@ -267,7 +295,10 @@ function App() {
     );
   const trip = t,
     stops = t.stops,
-    index = Math.min(selected, Math.max(0, stops.length - 1)),
+    index = Math.max(
+      0,
+      stops.findIndex((s) => s.id === selected),
+    ),
     stop = stops[index],
     world = page === "world",
     tracks = world
@@ -277,6 +308,7 @@ function App() {
       : [...t.tracks, ...live];
   const total = lines.reduce((s, l) => s + lengthKm(l.path), 0);
   const open = (m?: Modal) => {
+    startDraft(m ? t : undefined);
     S("");
     URLset("");
     setModal(m);
@@ -301,23 +333,25 @@ function App() {
   }
   function jump(v: Trip) {
     choose(v);
-    I(0);
+    I("");
     nav("trip");
   }
   function inspect(i: number) {
-    I(i);
+    if (!stops[i]) return;
+    I(stops[i].id);
     D(0);
     pageTo("trip");
     showDetail(true);
     F(undefined);
     close();
   }
-  function changeStop(s: Stop) {
+  function changeStop(s: Stop, from = trip) {
     put(
       updateRoute(
-        trip,
-        stops.map((a, i) => (index === i ? s : a)),
+        from,
+        from.stops.map((a) => (a.id === s.id ? s : a)),
       ),
+      from,
     );
     close();
   }
@@ -338,7 +372,7 @@ function App() {
     const s = [...stops];
     s.splice(n, 0, ...s.splice(i, 1));
     put(updateRoute(trip, s));
-    I(n);
+    I(s[n].id);
   }
   function editLeg(i: number) {
     L(i);
@@ -354,7 +388,7 @@ function App() {
   }
   function addStop(s: Stop) {
     put({ ...trip, stops: [...stops, s] });
-    I(stops.length);
+    I(s.id);
     nav("trip");
   }
   async function copy(value: string) {
@@ -433,7 +467,7 @@ function App() {
                       if (!validTrip(data))
                         throw Error("Choose an Atlas trip backup.");
                       put({ ...data, id: uid() });
-                      I(0);
+                      I("");
                       nav("trip");
                     });
                 }}
@@ -543,6 +577,7 @@ function App() {
                 <MapPin />
                 {stop.country} · Day {days(t, index) + 1} · {stayText(stop)}
               </p>
+              {indicators(stop.id)}
               {stop.note && (
                 <div className="notes">
                   <small>
@@ -588,7 +623,7 @@ function App() {
                               stops.filter((_, i) => i !== index),
                             ),
                           );
-                          I(0);
+                          I("");
                           nav("trip");
                         },
                       )
@@ -707,6 +742,8 @@ function App() {
                 <span>·</span>
                 {days(t) + 1} {days(t) ? "days" : "day"}
               </div>
+              {indicators("title")}
+              {indicators("add")}
               {t.sample && (
                 <div className="demo">
                   Sample trip{" "}
@@ -806,6 +843,7 @@ function App() {
                           <b>{i + 1}</b>
                           <div>
                             <strong>{s.name}</strong>
+                            {indicators(s.id)}
                             <small>
                               <span className="dayLabel">
                                 Day {days(t, i) + 1}
@@ -866,6 +904,12 @@ function App() {
   );
   let heading = "",
     body: ReactNode = null;
+  const original = draft || t;
+  const originalIndex = Math.max(
+    0,
+    original.stops.findIndex((s) => s.id === selected),
+  );
+  const originalStop = original.stops[originalIndex];
   switch (modal) {
     case "photos":
       heading = "Trip photos";
@@ -882,10 +926,10 @@ function App() {
       heading = modal === "new" ? "New trip" : "Edit trip";
       body = (
         <TripForm
-          old={modal === "new" ? undefined : t}
+          old={modal === "new" ? undefined : original}
           done={(v) => {
-            put(v);
-            I(0);
+            put(v, modal === "new" ? undefined : original);
+            I("");
             nav("trip");
             if (!v.stops.length) enter();
           }}
@@ -896,20 +940,20 @@ function App() {
     case "edit":
       heading =
         modal === "edit"
-          ? "Edit " + stop?.name
+          ? "Edit " + originalStop?.name
           : stops.length
             ? "Add stop"
             : "Starting point";
       body = (
         <StopForm
-          day={days(t, modal === "edit" ? index : stops.length) + 1}
+          day={(modal === "edit" ? days(original, originalIndex) : days(t)) + 1}
           start={stops.length === 0}
-          existing={modal === "edit" ? stop : undefined}
+          existing={modal === "edit" ? originalStop : undefined}
           place={place}
           save={(s) => {
             if (modal === "add") addStop(s);
             else {
-              changeStop(s);
+              changeStop(s, original);
               D(0);
             }
           }}
@@ -919,18 +963,21 @@ function App() {
       break;
     case "leg":
       heading = canEdit ? "Travel options" : "Journey details";
-      body = stops[leg] && (
+      body = original.stops[leg] && (
         <LegForm
           locked={!canEdit}
-          t={t}
+          t={original}
           i={leg}
           save={(mode, journey) => {
-            put({
-              ...t,
-              stops: stops.map((s, i) =>
-                i === leg ? { ...s, mode, journey } : s,
-              ),
-            });
+            put(
+              {
+                ...original,
+                stops: original.stops.map((s, i) =>
+                  i === leg ? { ...s, mode, journey } : s,
+                ),
+              },
+              original,
+            );
             close();
           }}
         />
@@ -973,18 +1020,21 @@ function App() {
       break;
     case "activity":
       heading = item ? "Edit activity" : "New activity";
-      body = stop && (
+      body = originalStop && (
         <ActivityForm
-          offset={days(t, index)}
-          stop={stop}
+          offset={days(original, originalIndex)}
+          stop={originalStop}
           old={item}
           place={place}
           day={day}
           save={(x) => {
-            changeStop({
-              ...stop,
-              items: [...stop.items.filter((v) => v.id !== x.id), x],
-            });
+            changeStop(
+              {
+                ...originalStop,
+                items: [...originalStop.items.filter((v) => v.id !== x.id), x],
+              },
+              original,
+            );
             D(x.day);
           }}
         />
@@ -995,14 +1045,20 @@ function App() {
       body = (
         <>
           <JournalForm
-            t={t}
-            selected={index}
+            t={original}
+            selected={originalIndex}
             old={entry}
             save={(v) => {
-              put({
-                ...t,
-                entries: [v, ...t.entries.filter((e) => v.id !== e.id)],
-              });
+              put(
+                {
+                  ...original,
+                  entries: [
+                    v,
+                    ...original.entries.filter((e) => v.id !== e.id),
+                  ],
+                },
+                original,
+              );
               nav("journal");
             }}
           />
@@ -1072,7 +1128,7 @@ function App() {
               ask("Delete “" + t.title + "” and its journal?", () =>
                 run(async () => {
                   await lib.remove(t);
-                  I(0);
+                  I("");
                   nav("trip");
                 }),
               )
@@ -1283,7 +1339,7 @@ function App() {
                 <p>
                   {k === "viewer"
                     ? "Anyone with this link sees saved updates and shared photos."
-                    : "Anyone with this invitation can change the itinerary. Give it only to trusted friends."}
+                    : "Plan together in real time. Anyone with this link can edit. Share only with trusted friends."}
                 </p>
                 <div className="two">
                   {links?.[k] ? (
@@ -1496,10 +1552,20 @@ function App() {
             </small>
           )}
           <div className="headTools">
-            <span className="sync">
-              {online ? <CheckCircle2 /> : <CloudOff />}
-              {online ? lib.status : "Offline"}
-            </span>
+            {lib.room && !world ? (
+              <Participants
+                key={lib.room}
+                live={collaboration}
+                online={online}
+                status={lib.status}
+                trip={t}
+              />
+            ) : (
+              <span className="sync">
+                {online ? <CheckCircle2 /> : <CloudOff />}
+                {online ? lib.status : "Offline"}
+              </span>
+            )}
             <button
               className="icon themeToggle"
               aria-label={
@@ -1570,6 +1636,7 @@ function App() {
       </div>
       {modal && modal !== "library" && (
         <Dialog key={modal} title={heading} close={close}>
+          {indicators(editing)}
           {body}
           {message && (
             <p className="modalStatus" role="status">
@@ -1584,23 +1651,12 @@ function App() {
         </Dialog>
       )}
       {lib.conflict && (
-        <Dialog title="Two versions saved" close={() => lib.resolve(false)}>
-          <p>
-            The shared itinerary changed while you were editing. Download your
-            local copy before choosing which plan to keep.
-          </p>
-          <button className="outline" onClick={() => download(t)}>
-            Back up local copy
-          </button>
-          <div className="two">
-            <button className="outline" onClick={() => lib.resolve(false)}>
-              Use shared plan
-            </button>
-            <button className="primary" onClick={() => lib.resolve(true)}>
-              Use my edits
-            </button>
-          </div>
-        </Dialog>
+        <ReviewEdits
+          key={lib.conflict.local.id}
+          review={lib.conflict}
+          resolve={lib.resolve}
+          backup={() => download(lib.conflict!.local)}
+        />
       )}
       {message && !modal && (
         <div role="status" className="toast">

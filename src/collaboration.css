@@ -1,0 +1,139 @@
+.liveButton {
+  min-height: 34px;
+  border-radius: 20px;
+  padding: 4px 11px;
+  background: var(--tint);
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+}
+.liveButton i {
+  background: var(--orange);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.liveButton .on {
+  background: var(--green);
+}
+.liveButton > span:first-of-type {
+  max-width: 100px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.faces {
+  display: flex;
+  margin-left: 4px;
+}
+.faces:empty {
+  display: none;
+}
+.faces b,
+.crew b {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: white;
+  font-size: 12px;
+  border: 2px solid var(--tint);
+  margin-left: -6px;
+}
+.crew > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+}
+.crew small {
+  display: block;
+}
+.crew b {
+  margin: 0;
+  border: none;
+  height: 34px;
+  width: 34px;
+  font-size: 15px;
+}
+.editing {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--green);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.overlap {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.overlap legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.overlap button {
+  width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  margin-bottom: 5px;
+  padding: 10px;
+  justify-content: flex-start;
+  gap: 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.overlap strong {
+  font-size: 13px;
+  min-width: 52px;
+  color: var(--green);
+}
+.overlap button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: var(--tint);
+}
+@media (max-width: 1120px) {
+  .liveButton .faces {
+    display: none;
+  }
+  header:has(.liveButton) {
+    gap: 13px;
+    padding-inline: 14px;
+  }
+  header:has(.liveButton) nav {
+    margin-left: 0;
+    gap: 12px;
+  }
+}
+@media (max-width: 940px) {
+  .liveButton > span:first-of-type {
+    display: none;
+  }
+  .liveButton {
+    padding-inline: 8px;
+  }
+  .headTools:has(.liveButton) {
+    gap: 5px;
+  }
+}
+@media (max-width: 430px) {
+  header:has(.liveButton) {
+    padding-inline: 8px;
+    gap: 6px;
+  }
+  header:has(.liveButton) .brand img {
+    display: none;
+  }
+  header:has(.liveButton) > small {
+    font-size: 11px;
+    line-height: 1.1;
+  }
+  .headTools:has(.liveButton) .primary {
+    padding-inline: 7px;
+  }
+}

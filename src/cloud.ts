@@ -71,6 +71,7 @@ export function openSnapshot(payload: string) {
   return t;
 }
 export type Remote = {
+  room?: string;
   id: string;
   rev: number;
   plan: PublicTrip;
