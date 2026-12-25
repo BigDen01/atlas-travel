@@ -47,6 +47,8 @@ import {
   Heart,
   CheckCircle2,
   FolderOpen,
+  Eye,
+  EyeOff,
   Footprints,
   LocateFixed,
   Mountain,
@@ -95,6 +97,7 @@ import {
 import { useRoom, Participants, Editing, ReviewEdits } from "./Collaboration";
 import { OwnerAccess } from "./OwnerAccess";
 import { Album } from "./Album";
+import { worldTrips } from "./visibility";
 import { Wrap } from "./Wrap";
 import { itinerary } from "./itinerary";
 import AtlasMap, { useLines } from "./Map";
@@ -245,11 +248,9 @@ function App({ user }: { user: Profile | null }) {
   }, [modal]);
   const [completedOnly, setCompletedOnly] = useState(false),
     [withGPS, setGPS] = useState(false);
-  const ownTrips = state?.trips.filter((v) => !v.sample) || [];
-  const collection = (ownTrips.length ? ownTrips : state?.trips || []).filter(
-    (v) =>
-      (!completedOnly || v.completed) && (v.stops.length || v.tracks.length),
-  );
+  const [hiddenOnly, showHidden] = useState(false);
+  const hidden = state?.hidden || [];
+  const collection = worldTrips(state?.trips || [], hidden, completedOnly);
   const lines = useLines(
     t?.stops || none,
     page === "world" ? collection : undefined,
@@ -355,7 +356,10 @@ function App({ user }: { user: Profile | null }) {
       : [...t.tracks, ...live];
   const total = lines.reduce((s, l) => s + lengthKm(l.path), 0);
   const open = (m?: Modal) => {
-    if (m === "library" && account) void lib.sync();
+    if (m === "library") {
+      showHidden(false);
+      if (account) void lib.sync();
+    }
     startDraft(m ? t : undefined);
     S("");
     URLset("");
@@ -449,6 +453,44 @@ function App({ user }: { user: Profile | null }) {
     }
   }
   const auth = !!cloud && !!account;
+  const hiddenTrips = [...state.trips, ...lib.shared].filter((v) =>
+    hidden.includes(v.id),
+  );
+  const showingHidden = hiddenOnly && hiddenTrips.length > 0;
+  const sharedTrips = lib.shared.filter((v) => !hidden.includes(v.id));
+  function visibility(id: string, hide: boolean) {
+    lib.setHidden(id, hide);
+    if (id === trip.id) {
+      I("");
+      D(0);
+      showDetail(false);
+      F(undefined);
+    }
+    if (modal === "options") close();
+    if (!hide && hiddenTrips.length === 1) showHidden(false);
+    if (modal === "library")
+      requestAnimationFrame(() =>
+        pickerRef.current
+          ?.querySelector<HTMLButtonElement>(
+            ".hiddenSwitch, .tripList button, .tripActions button",
+          )
+          ?.focus({ preventScroll: true }),
+      );
+  }
+  const hideButton = (v: { id: string; title: string }) => (
+    <button
+      className="icon hideTrip"
+      title="Hide trip"
+      aria-label={"Hide " + v.title}
+      onClick={() => visibility(v.id, true)}
+    >
+      <EyeOff size={17} />
+    </button>
+  );
+  const manageHidden = () => {
+    open("library");
+    showHidden(true);
+  };
   const picker = (
     <div className="tripPicker" ref={pickerRef}>
       <button
@@ -472,52 +514,110 @@ function App({ user }: { user: Profile | null }) {
       </button>
       {modal === "library" && (
         <section className="tripDropdown" id="tripList" aria-label="My trips">
-          <div className="tripList">
-            {state.trips.map((v) => (
-              <button
-                className="row"
-                key={v.id}
-                aria-current={v.id === t.id ? "true" : undefined}
-                onClick={() => {
-                  jump(v);
-                  pickerRef.current?.querySelector("button")?.focus();
-                }}
-              >
-                <MapIcon />
-                <div>
-                  {v.title}
-                  <small>
-                    {v.stops.length} {v.stops.length === 1 ? "stop" : "stops"} ·{" "}
-                    {v.date ? range(v) : "No dates"}
-                    {v.completed ? " · Completed" : v.sample ? " · Sample" : ""}
-                  </small>
-                </div>
-                {v.id === t.id && <Check />}
-              </button>
-            ))}
-            {lib.shared.length > 0 && (
+          {hiddenTrips.length > 0 && (
+            <button
+              className="hiddenSwitch"
+              aria-expanded={showingHidden}
+              onClick={() => showHidden(!showingHidden)}
+            >
+              {showingHidden ? <ArrowLeft /> : <EyeOff />}
+              {showingHidden ? "Back to my trips" : "Hidden trips"}
+              <span>{hiddenTrips.length}</span>
+              {!showingHidden && <ChevronRight />}
+            </button>
+          )}
+          <div className="tripList" key={String(showingHidden)}>
+            {showingHidden ? (
               <>
-                <span className="sharedTitle">Shared with me</span>
-                {lib.shared.map((v) => (
-                  <a
-                    className="row"
-                    href={
-                      base +
-                      "#member=" +
-                      v.id +
-                      "&mode=" +
-                      (v.editing ? "edit" : "view")
-                    }
-                    key={v.id}
-                  >
-                    <Users />
-                    <div>
+                <small className="hiddenHelp">
+                  Hidden only for you. Sharing stays the same.
+                </small>
+                {hiddenTrips.map((v) => (
+                  <div className="visibilityRow hiddenRow" key={v.id}>
+                    <span>
                       {v.title}
-                      <small>{v.editing ? "Can edit" : "View only"}</small>
-                    </div>
-                    <ChevronRight />
-                  </a>
+                      <small>
+                        {"stops" in v ? range(v) : "Shared with me"}
+                      </small>
+                    </span>
+                    <button
+                      className="text unhideTrip"
+                      aria-label={"Unhide " + v.title}
+                      onClick={() => visibility(v.id, false)}
+                    >
+                      <Eye size={16} />
+                      Unhide
+                    </button>
+                  </div>
                 ))}
+              </>
+            ) : (
+              <>
+                {state.trips
+                  .filter((v) => !hidden.includes(v.id))
+                  .map((v) => (
+                    <div className="visibilityRow" key={v.id}>
+                      <button
+                        className="row"
+                        key={v.id}
+                        aria-current={v.id === t.id ? "true" : undefined}
+                        onClick={() => {
+                          jump(v);
+                          pickerRef.current?.querySelector("button")?.focus();
+                        }}
+                      >
+                        <MapIcon />
+                        <div>
+                          {v.title}
+                          <small>
+                            {v.stops.length}{" "}
+                            {v.stops.length === 1 ? "stop" : "stops"} ·{" "}
+                            {v.date ? range(v) : "No dates"}
+                            {v.completed
+                              ? " · Completed"
+                              : v.sample
+                                ? " · Sample"
+                                : ""}
+                          </small>
+                        </div>
+                        {v.id === t.id && <Check />}
+                      </button>
+                      {hideButton(v)}
+                    </div>
+                  ))}
+                {sharedTrips.length > 0 && (
+                  <>
+                    <span className="sharedTitle">Shared with me</span>
+                    {sharedTrips.map((v) => (
+                      <div className="visibilityRow" key={v.id}>
+                        <a
+                          className="row"
+                          href={
+                            base +
+                            "#member=" +
+                            v.id +
+                            "&mode=" +
+                            (v.editing ? "edit" : "view")
+                          }
+                          key={v.id}
+                        >
+                          <Users />
+                          <div>
+                            {v.title}
+                            <small>
+                              {v.editing ? "Can edit" : "View only"}
+                            </small>
+                          </div>
+                          <ChevronRight />
+                        </a>
+                        {hideButton(v)}
+                      </div>
+                    ))}
+                  </>
+                )}
+                {lib.allHidden && !sharedTrips.length && (
+                  <small className="hiddenHelp">All trips are hidden.</small>
+                )}
               </>
             )}
           </div>
@@ -566,6 +666,12 @@ function App({ user }: { user: Profile | null }) {
         <>
           <div className="headingTop">{picker}</div>
           <h1>My world</h1>
+          {hiddenTrips.length > 0 && (
+            <button className="text manageHidden" onClick={manageHidden}>
+              <EyeOff size={15} />
+              Hidden trips ({hiddenTrips.length})
+            </button>
+          )}
           <div className="daytabs wrapTabs">
             {["All trips", "Completed"].map((name, i) => (
               <button
@@ -607,23 +713,44 @@ function App({ user }: { user: Profile | null }) {
             </>
           ) : (
             <p>
-              {completedOnly
-                ? "Mark a trip complete in Trip options to see it here."
-                : "Add a starting point to see your travels here."}
+              {lib.allHidden
+                ? "Unhide a trip to include its route in your travel wrap."
+                : completedOnly
+                  ? "Mark a trip complete in Trip options to see it here."
+                  : "Add a starting point to see your travels here."}
             </p>
           )}
           {collection.map((v) => (
-            <button className="row" key={v.id} onClick={() => jump(v)}>
-              <Globe2 />
-              <span>
-                {v.title}
-                <small>
-                  {flag(v)} · {range(v)}
-                </small>
-              </span>
-              <ChevronRight />
-            </button>
+            <div className="visibilityRow worldRow" key={v.id}>
+              <button className="row" onClick={() => jump(v)}>
+                <Globe2 />
+                <span>
+                  {v.title}
+                  <small>
+                    {flag(v)} · {range(v)}
+                  </small>
+                </span>
+                <ChevronRight />
+              </button>
+              {hideButton(v)}
+            </div>
           ))}
+        </>
+      ) : lib.allHidden ? (
+        <>
+          <div className="between headingTop">{picker}</div>
+          <div className="hiddenEmpty">
+            <EyeOff size={24} />
+            <h1>All trips hidden</h1>
+            <p>
+              Your trips and journals are still saved. Unhide a trip to see it
+              here again.
+            </p>
+            <button className="outline" onClick={manageHidden}>
+              <Eye size={17} />
+              View hidden trips
+            </button>
+          </div>
         </>
       ) : (
         <>
@@ -1177,6 +1304,16 @@ function App({ user }: { user: Profile | null }) {
             <CheckCircle2 />
             {t.completed ? "Mark as planned" : "Mark trip complete"}
           </button>
+          <button className="row" onClick={() => visibility(t.id, true)}>
+            <EyeOff />
+            <span>
+              Hide trip
+              <small>
+                Hide from your list, map and travel wrap. Sharing stays the
+                same.
+              </small>
+            </span>
+          </button>
           <button className="row" onClick={() => open("gps")}>
             <Navigation />
             GPS tracking & GPX import
@@ -1670,7 +1807,7 @@ function App({ user }: { user: Profile | null }) {
             </button>
             {owner ? (
               <>
-                {world ? (
+                {world || lib.allHidden ? (
                   <button className="primary" onClick={() => open("new")}>
                     <Plus />
                     New trip
@@ -1710,13 +1847,13 @@ function App({ user }: { user: Profile | null }) {
               lines={lines}
               tracks={tracks}
               onSelect={inspect}
-              onPlace={canEdit && !world ? pick : undefined}
+              onPlace={canEdit && !world && !lib.allHidden ? pick : undefined}
               world={world ? collection : undefined}
               onWorld={jump}
-              focus={focus}
+              focus={lib.allHidden ? undefined : focus}
               notify={flash}
             />
-            {!world && canEdit && (
+            {!world && canEdit && !lib.allHidden && (
               <div className="mapSearch">
                 <SearchBox hint="Search for a place" pick={pick} />
               </div>

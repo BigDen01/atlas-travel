@@ -22,7 +22,21 @@ import {
 } from "./cloud";
 import { mergeTrip, same } from "./merge";
 type Review = { base?: Trip; local: Trip; shared: Trip };
-type State = {
+import {
+  visibleSelection,
+  reconcileHidden,
+  type Visibility,
+} from "./visibility";
+const emptyView: Trip = {
+  id: "",
+  title: "",
+  date: "",
+  completed: false,
+  stops: [],
+  tracks: [],
+  entries: [],
+};
+type State = Visibility & {
   bases?: Record<string, Trip | undefined>;
   reviews?: Record<string, Review | undefined>;
   trips: Trip[];
@@ -65,6 +79,14 @@ export function useAtlas(user: Profile | null) {
   };
   function save(s: State) {
     if (!mounted.current) return;
+    if (owner) {
+      const active = visibleSelection(s.trips, s.active, s.hidden);
+      if (active !== s.active) s = { ...s, active };
+      if (data.current && active !== data.current.active) {
+        gps.current = { trip: "", seq: 0 };
+        changeFixes([]);
+      }
+    }
     data.current = s;
     render(s);
     if (owner)
@@ -92,7 +114,7 @@ export function useAtlas(user: Profile | null) {
       let current = data.current;
       if (owner && !current) return;
       const delta = owner
-        ? await rpc("delta", { known: current!.rev, profile })
+        ? await rpc("library", { known: current!.rev, profile })
         : null;
       const rows: Remote[] = owner
         ? delta.rows
@@ -108,6 +130,15 @@ export function useAtlas(user: Profile | null) {
       if (owner) {
         setAdmin(delta.admin);
         setShared(delta.shared);
+        const s = data.current!;
+        const localSamples = s.trips
+          .filter((t) => t.sample && s.hidden?.includes(t.id))
+          .map((t) => t.id);
+        const hidden = reconcileHidden(
+          [...delta.hidden, ...localSamples],
+          s.pendingVisibility,
+        );
+        if (!same(s.hidden || [], hidden)) save({ ...s, hidden });
       }
       if (!owner && !rows[0]) {
         setGuestRoom(undefined);
@@ -208,7 +239,27 @@ export function useAtlas(user: Profile | null) {
           bases: { ...s.bases, [id]: dirty ? trip : undefined },
         });
       }
-      const active = current.active;
+      if (owner) {
+        for (const [trip_id, hidden] of Object.entries(
+          data.current!.pendingVisibility || {},
+        )) {
+          const before = data.current!;
+          if (
+            before.trips.some((t) => t.id === trip_id) &&
+            !before.rev[trip_id]
+          )
+            continue;
+          await rpc("visibility", { profile, trip_id, hidden });
+          if (!mounted.current) return;
+          const latest = data.current!;
+          if (latest.pendingVisibility?.[trip_id] === hidden) {
+            const pendingVisibility = { ...latest.pendingVisibility };
+            delete pendingVisibility[trip_id];
+            save({ ...latest, pendingVisibility });
+          }
+        }
+      }
+      const active = data.current!.active;
       if (owner && rows.some((r) => r.id === active && r.device)) {
         if (gps.current.trip !== active) {
           gps.current = { trip: active, seq: 0 };
@@ -342,7 +393,12 @@ export function useAtlas(user: Profile | null) {
     !!links[state?.active || ""]?.device,
   ]);
   useEffect(() => {
-    if (!state || !Object.values(state.dirty).some(Boolean)) return;
+    if (
+      !state ||
+      (!Object.values(state.dirty).some(Boolean) &&
+        !Object.keys(state.pendingVisibility || {}).length)
+    )
+      return;
     const id = setTimeout(() => syncRef.current(), 50);
     return () => clearTimeout(id);
   }, [state, account]);
@@ -358,6 +414,20 @@ export function useAtlas(user: Profile | null) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsavedGuest, error]);
+  function setHidden(id: string, hidden: boolean) {
+    if (!owner || !id || !data.current) return;
+    const s = data.current,
+      change = { [id]: hidden };
+    const cloudTrip = !!account && !s.trips.find((t) => t.id === id)?.sample;
+    save({
+      ...s,
+      hidden: reconcileHidden(s.hidden || [], change),
+      pendingVisibility: cloudTrip
+        ? { ...s.pendingVisibility, ...change }
+        : s.pendingVisibility,
+    });
+    if (cloudTrip) statusText(navigator.onLine ? "Pending sync" : "Offline");
+  }
   function choose(t: Trip) {
     gps.current = { trip: "", seq: 0 };
     save({ ...data.current!, active: t.id });
@@ -444,7 +514,10 @@ export function useAtlas(user: Profile | null) {
       reviews: { ...s.reviews, [id]: undefined },
     });
   }
-  const trip = state?.trips.find((t) => t.id === state.active);
+  const allHidden = !!state && !state.active && owner;
+  const trip = allHidden
+    ? emptyView
+    : state?.trips.find((t) => t.id === state.active);
   const live: Track[] = [];
   if (fixes.length && trip) {
     const parts: Track["parts"] = [];
@@ -459,6 +532,8 @@ export function useAtlas(user: Profile | null) {
     state,
     trip,
     choose,
+    allHidden,
+    setHidden,
     put,
     remove,
     flash,

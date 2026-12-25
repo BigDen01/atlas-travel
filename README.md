@@ -4,6 +4,12 @@
 
 Plan a journey on a map, keep a travel journal and share an itinerary. Atlas is a noncommercial travel planner with private, invite-only cloud accounts. The public build can work entirely in a browser. People using separate browsers have separate local copies and no access to the owner's data. A private Supabase project enables sync and live links.
 
+## Hide or restore trips
+
+In **My trips**, select the crossed-out eye beside a trip. You can also use **Trip options → Hide trip** or the eye in **My world**. To restore it, open **My trips → Hidden trips** and choose **Unhide**. Hiding the active trip opens the next visible one. All trips can be hidden without creating a placeholder trip.
+
+Hidden trips are excluded from your usual library, world map, counts, GPS paths and future travel wraps. Nothing is deleted. This is a personal display preference, so existing sharing links, other members' libraries and previously downloaded files are unaffected. Signed-in preferences sync across devices, including for trips shared with you. Sample and signed-out preferences stay in this browser.
+
 ## Appearance
 
 Use the moon or sun in the header to switch themes. **Settings → Appearance** also lets you choose **System** to follow your device (the default). The choice stays in this browser and works offline. Printed itineraries, PDF maps and downloadable travel wraps keep the light paper palette.
@@ -61,7 +67,7 @@ Use a new Supabase Free project. Avoid paid upgrades and turn off public signups
 
 Run [collaboration.sql](supabase/collaboration.sql) after setup to enable live collaboration. Skip migrations already applied. It requires Supabase Realtime with Broadcast and Presence available on public topics. Do not add the private trips table to a public replication feed. Without Realtime the periodic sync still works.
 
-Apply [accounts.sql](supabase/accounts.sql), [enrollment.sql](supabase/enrollment.sql) and [media.sql](supabase/media.sql) in that order, once. Keep **Allow new users to sign up** off. Deploy both Supabase functions from this project using the dashboard or CLI.
+Apply [accounts.sql](supabase/accounts.sql), [enrollment.sql](supabase/enrollment.sql) [media.sql](supabase/media.sql) and [visibility.sql](supabase/visibility.sql) in that order, once. Keep **Allow new users to sign up** off. Deploy both Supabase functions from this project using the dashboard or CLI.
 
 ```sh
 supabase functions deploy atlas-join --no-verify-jwt

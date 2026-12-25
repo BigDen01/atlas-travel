@@ -121,3 +121,104 @@
     min-height: auto;
   }
 }
+.visibilityRow,
+.hiddenSwitch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.visibilityRow > .row {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+.visibilityRow > .row > span,
+.visibilityRow > .row > div,
+.hiddenRow > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.visibilityRow > .row > svg {
+  flex: none;
+}
+.visibilityRow .hideTrip {
+  width: 38px;
+  height: 38px;
+}
+.visibilityRow .hideTrip:hover {
+  color: var(--green);
+  background: var(--tint);
+}
+.hiddenSwitch {
+  width: 100%;
+  padding: 10px 11px;
+  color: var(--green);
+  font-weight: 600;
+  gap: 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  flex: none;
+}
+.hiddenSwitch:hover {
+  background: var(--tint);
+}
+.hiddenSwitch span {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 500;
+}
+.hiddenSwitch svg {
+  width: 16px;
+  height: 16px;
+}
+.hiddenHelp {
+  display: block;
+  padding: 6px 11px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.hiddenRow {
+  padding: 5px 10px;
+  gap: 10px;
+  min-height: 54px;
+  font-weight: 600;
+  border-top: 1px solid var(--edge);
+}
+.hiddenRow small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.hiddenRow .unhideTrip {
+  flex: none;
+  font-size: 13px;
+  gap: 5px;
+  min-height: 38px;
+  margin-left: auto;
+}
+.hiddenEmpty {
+  display: grid;
+  gap: 12px;
+  margin-top: 28px;
+  justify-items: start;
+}
+.hiddenEmpty p {
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+.hiddenEmpty > svg {
+  color: var(--green);
+}
+.worldRow {
+  margin: 8px 0;
+}
+.manageHidden {
+  margin: 8px 0 0;
+  gap: 6px;
+}
+@media (max-height: 650px) {
+  .tripList {
+    min-height: 96px;
+  }
+}

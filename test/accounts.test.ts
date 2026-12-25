@@ -48,6 +48,7 @@ test("incremental sync, enrollment, tenant boundaries, named sharing and upgrade
     insert into storage.buckets values('atlas-albums',false);
     insert into storage.objects values('${trip}/${obj}.jpg','atlas-albums','{"size":32000,"mimetype":"image/jpeg"}');`);
     await setup("media");
+    await setup("visibility");
     await setup("enrollment");
     await login(admin);
     const delta = async (who: string, known = {}) =>
@@ -134,6 +135,25 @@ test("incremental sync, enrollment, tenant boundaries, named sharing and upgrade
     await call("share", trip, address, "view");
     expect((await call("people", trip))[0].editing).toBe(false);
     await login(bob);
+    const hidden = async (who: string) =>
+      (await call("library", JSON.stringify({ [trip]: 1 }), who)).hidden;
+    expect(await hidden(bob)).toEqual([]);
+    await call("visibility", bob, trip, true);
+    await call("visibility", bob, trip, true);
+    expect(await hidden(bob)).toEqual([trip]);
+    await expect(call("visibility", admin, trip, false)).rejects.toThrow();
+    await login(admin);
+    expect(await hidden(admin)).toEqual([]);
+    await call("visibility", admin, trip, true);
+    expect(await hidden(admin)).toEqual([trip]);
+    expect((await delta(admin)).rows[0].rev).toBe(1);
+    expect((await call("follow", view, false, null, 0)).plan.title).toBe(
+      "Mine",
+    );
+    await call("visibility", admin, trip, false);
+    expect(await hidden(admin)).toEqual([]);
+    await login(bob);
+    expect(await hidden(bob)).toEqual([trip]);
     expect((await delta(bob)).shared[0].title).toBe("Mine");
     expect(await call("follow", null, true, trip, 0)).toBeNull();
     expect(
@@ -168,6 +188,7 @@ test("incremental sync, enrollment, tenant boundaries, named sharing and upgrade
     expect(await call("ticket", code, address)).toBeNull();
     await login(bob);
     expect(await call("follow", null, true, trip, 0)).toBeNull();
+    expect(await hidden(bob)).toEqual([]);
     await expect(call("image", trip, null, photo)).rejects.toThrow();
   } finally {
     await db.close();
