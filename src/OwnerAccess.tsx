@@ -44,7 +44,7 @@ export function OwnerAccess({ account }: { account: string }) {
             if (error) throw error;
             form.reset();
             note(
-              "Password saved. Use it with your owner email on your other devices.",
+              "Password saved. Use it with your email on your other devices.",
             );
           } else if (emailLink) {
             if (wait) return;
@@ -61,7 +61,7 @@ export function OwnerAccess({ account }: { account: string }) {
               }
               if (error.status === 422)
                 throw Error(
-                  "Enter the email registered for the Atlas owner account.",
+                  "Enter the email registered for your Atlas account.",
                 );
               throw error;
             }
@@ -122,7 +122,7 @@ export function OwnerAccess({ account }: { account: string }) {
       ) : (
         <>
           <label>
-            Owner email
+            Atlas email
             <input name="email" type="email" autoComplete="username" required />
           </label>
           {!emailLink && (
@@ -139,7 +139,7 @@ export function OwnerAccess({ account }: { account: string }) {
           <small>
             {emailLink
               ? "Open the newest link in this same browser. Requesting another link can invalidate the previous one."
-              : "Use your Atlas password here. Signing in syncs trips saved on this device."}
+              : "Accounts are invite-only. Signing in opens your private library. Signed-out trips stay separate on this device."}
           </small>
           <button
             className="primary"

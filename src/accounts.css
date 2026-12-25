@@ -1,0 +1,126 @@
+main.joinPage {
+  display: grid;
+  place-items: center;
+  background: var(--tint);
+  height: 100dvh;
+  overflow: auto;
+  padding: 24px 16px;
+  color: var(--ink);
+}
+.joinPage section {
+  width: min(410px, calc(100vw - 32px));
+  background: var(--paper);
+  padding: 28px;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: 18px;
+}
+.joinPage a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: var(--green);
+}
+.joinPage h1 {
+  font-size: 27px;
+}
+.members,
+.accountPanel,
+.inviteResult,
+.usage {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.accountPanel {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 14px;
+}
+.accountPanel p,
+.accountPanel form {
+  margin: 0;
+}
+.inviteResult,
+.usage {
+  border-radius: 10px;
+  background: var(--tint);
+  padding: 12px;
+  gap: 7px;
+}
+.usage progress {
+  width: 100%;
+  accent-color: var(--green);
+}
+.memberLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+  font-weight: 600;
+}
+.memberLine small {
+  display: block;
+  font-weight: 400;
+}
+.memberLine select {
+  width: auto;
+  max-width: 46%;
+}
+.tripList .sharedTitle {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 700;
+  font-size: 11px;
+  padding: 12px 10px 4px;
+  color: var(--muted);
+}
+.tripList a.row {
+  color: var(--ink);
+  text-decoration: none;
+}
+.accountLink {
+  color: var(--green);
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 540px) {
+  .accountLink span {
+    display: none;
+  }
+}
+.signInButton {
+  font-weight: 650;
+  color: var(--green);
+  gap: 5px;
+  white-space: nowrap;
+  min-height: 36px;
+}
+.signInButton svg {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 460px) {
+  .signInButton svg {
+    display: none;
+  }
+  .headTools:has(.signInButton) {
+    gap: 7px;
+  }
+  header:has(.signInButton) {
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  header:has(.signInButton) .brand img {
+    display: none;
+  }
+}

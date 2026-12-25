@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   FolderOpen,
   CloudUpload,
@@ -9,7 +9,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { zipSync } from "fflate";
-import { role, rpc, token } from "./cloud";
+import { role, rpc, token, albumFiles } from "./cloud";
 import { type Trip, uid } from "./model";
 import { shrink } from "./services";
 
@@ -38,23 +38,50 @@ export function Album({ trip, connected }: { trip: Trip; connected: boolean }) {
     [rev, refresh] = useState(0);
   const args = { trip_id: trip.id, access_id: owner ? null : token };
   const files = () => queue.map(asFile);
+  const cache = useRef(new Map<string, string>());
   useEffect(() => {
     if (!connected) return;
     let active = true;
     setPhotos([]);
     async function load() {
-      const ids: string[] = await rpc("album", args);
+      const all: { id: string; external: boolean }[] = await rpc("gallery", {
+        ...args,
+        writing: false,
+      });
       if (!active) return;
-      total(ids.length);
+      total(all.length);
+      const rows = all.slice(page * 6, page * 6 + 6);
+      const missing = rows
+        .filter((p) => p.external && !cache.current.has(p.id))
+        .map((p) => p.id);
+      const urls: string[] = missing.length
+        ? await albumFiles({ ...args, ids: missing })
+        : [];
       const items = await Promise.all(
-        ids
-          .slice(page * 6, page * 6 + 6)
-          .map(async (id) => ({
-            id,
-            src: prefix + (await rpc("image", { ...args, photo_id: id })),
-          })),
+        rows.map(async ({ id, external }) => {
+          const saved = cache.current.get(id);
+          if (saved) return { id, src: saved };
+          let src: string;
+          if (external) {
+            const file = await fetch(urls[missing.indexOf(id)], {
+              cache: "no-store",
+            });
+            if (!file.ok) throw Error("Photo unavailable");
+            const blob = await file.blob();
+            src = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = reject;
+              reader.readAsDataURL(blob);
+            });
+          } else src = prefix + (await rpc("image", { ...args, photo_id: id }));
+          return { id, src };
+        }),
       );
-      if (active) setPhotos(items);
+      if (active) {
+        cache.current = new Map(items.map((p) => [p.id, p.src]));
+        setPhotos(items);
+      }
     }
     load().catch(() => {
       if (active)
@@ -94,7 +121,7 @@ export function Album({ trip, connected }: { trip: Trip; connected: boolean }) {
   }
   async function upload() {
     for (const src of queue) {
-      await rpc("upload", { ...args, image_data: src.slice(prefix.length) });
+      await albumFiles({ ...args, image: src.slice(prefix.length) });
       setQueue((prev) => prev.slice(1));
     }
     status("Photos added to the shared album.");
@@ -276,6 +303,7 @@ export function Album({ trip, connected }: { trip: Trip; connected: boolean }) {
                             trip_id: trip.id,
                             photo_id: p.id,
                           });
+                          void albumFiles({ cleanup: true }).catch(() => {});
                           move(0);
                           refresh((v) => v + 1);
                         });

@@ -71,8 +71,17 @@ import {
   clock,
   example,
 } from "./model";
-import { cloud, role, base, snapshot, trackingUrl } from "./cloud";
-import { owner, canEdit, useAtlas } from "./useAtlas";
+import {
+  cloud,
+  role,
+  base,
+  snapshot,
+  trackingUrl,
+  invite,
+  sharedId,
+} from "./cloud";
+import { Join, Invitations, ShareMembers } from "./Accounts";
+import { owner, canEdit, useAtlas, type Profile } from "./useAtlas";
 import {
   ActivityForm,
   TripForm,
@@ -145,9 +154,43 @@ function download(t: Trip) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(uri), 3000);
 }
-function App() {
+function Session() {
+  useEffect(() => {
+    const onHash = () => location.reload();
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const [user, setUser] = useState<Profile | null | undefined>(
+    cloud && (owner || sharedId) ? undefined : null,
+  );
+  useEffect(() => {
+    if (!cloud || (!owner && !sharedId)) return;
+    const {
+      data: { subscription },
+    } = cloud.auth.onAuthStateChange((_, session) => {
+      const u = session?.user;
+      setUser(u ? { id: u.id, email: u.email || "" } : null);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+  if (user === undefined) return <main className="notice">Opening Atlas…</main>;
+  if (invite) return <Join signedIn={!!user} />;
+  if (sharedId && !user)
+    return (
+      <main className="joinPage">
+        <section>
+          <h1>Atlas</h1>
+          <p>Sign in to open this shared trip.</p>
+          <OwnerAccess account="" />
+          <a href={base}>Open Atlas</a>
+        </section>
+      </main>
+    );
+  return <App key={user?.id || "local"} user={user} />;
+}
+function App({ user }: { user: Profile | null }) {
   const theme = useTheme();
-  const lib = useAtlas(),
+  const lib = useAtlas(user),
     {
       trip: t,
       state,
@@ -233,7 +276,6 @@ function App() {
         });
       }
     }
-    window.addEventListener("hashchange", () => location.reload());
     const on = () => O(navigator.onLine),
       installFn = (e: Event) => {
         e.preventDefault();
@@ -248,6 +290,11 @@ function App() {
         .then(() => navigator.serviceWorker.ready)
         .then(() => R(true))
         .catch(() => R(false));
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", on);
+      window.removeEventListener("beforeinstallprompt", installFn);
+    };
   }, []);
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
@@ -308,6 +355,7 @@ function App() {
       : [...t.tracks, ...live];
   const total = lines.reduce((s, l) => s + lengthKm(l.path), 0);
   const open = (m?: Modal) => {
+    if (m === "library" && account) void lib.sync();
     startDraft(m ? t : undefined);
     S("");
     URLset("");
@@ -447,6 +495,31 @@ function App() {
                 {v.id === t.id && <Check />}
               </button>
             ))}
+            {lib.shared.length > 0 && (
+              <>
+                <span className="sharedTitle">Shared with me</span>
+                {lib.shared.map((v) => (
+                  <a
+                    className="row"
+                    href={
+                      base +
+                      "#member=" +
+                      v.id +
+                      "&mode=" +
+                      (v.editing ? "edit" : "view")
+                    }
+                    key={v.id}
+                  >
+                    <Users />
+                    <div>
+                      {v.title}
+                      <small>{v.editing ? "Can edit" : "View only"}</small>
+                    </div>
+                    <ChevronRight />
+                  </a>
+                ))}
+              </>
+            )}
           </div>
           <div className="tripActions">
             <button className="primary" onClick={() => open("new")}>
@@ -1330,6 +1403,7 @@ function App() {
             <Printer />
             Print itinerary
           </button>
+          {auth && <ShareMembers key={t.id} tripId={t.id} sync={lib.sync} />}
           {auth ? (
             (["viewer", "editor"] as const).map((k) => (
               <div key={k}>
@@ -1431,7 +1505,15 @@ function App() {
                   {account} · {lib.status}
                 </p>
               )}
-              <OwnerAccess key={account} account={account} />
+              {lib.admin && account && <Invitations />}
+              {account ? (
+                <details>
+                  <summary>Change password</summary>
+                  <OwnerAccess key={account} account={account} />
+                </details>
+              ) : (
+                <OwnerAccess key="signin" account="" />
+              )}
               {account && (
                 <>
                   <button
@@ -1448,7 +1530,9 @@ function App() {
                   >
                     Sign out
                   </button>
-                  <small>Offline trips stay on this device.</small>
+                  <small>
+                    Offline copies stay in this browser under your account.
+                  </small>
                 </>
               )}
             </>
@@ -1546,6 +1630,12 @@ function App() {
                 </button>
               ))}
             </nav>
+          ) : sharedId ? (
+            <a className="accountLink" href={base}>
+              <ArrowLeft size={15} />
+              <span>My trips · </span>
+              {role === "edit" ? "Editor" : "Viewer"}
+            </a>
           ) : (
             <small>
               {role === "edit" ? "Editing shared trip" : "View only"}
@@ -1592,11 +1682,14 @@ function App() {
                   </button>
                 )}
                 <button
-                  className="circle"
-                  aria-label="Settings"
+                  className={cloud && !account ? "signInButton" : "circle"}
+                  aria-label={
+                    cloud && !account ? "Sign in or open Settings" : "Settings"
+                  }
                   onClick={() => open("settings")}
                 >
                   <UserRound />
+                  {cloud && !account && <span>Sign in</span>}
                 </button>
               </>
             ) : (
@@ -1698,4 +1791,4 @@ function ArrowRightMini() {
   return <ArrowUpRight size={14} />;
 }
 import { ArrowUpRight } from "lucide-react";
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<Session />);

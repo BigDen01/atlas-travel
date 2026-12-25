@@ -12,7 +12,9 @@ import {
   cloud,
   role,
   token,
+  sharedId,
   openSnapshot,
+  albumFiles,
   push,
   rpc,
   unpack,
@@ -34,12 +36,20 @@ function starting(trip: Trip): State {
 }
 export const owner = role === "owner",
   canEdit = owner || role === "edit";
-export function useAtlas() {
+export type Profile = { id: string; email: string };
+type Shared = { id: string; title: string; editing: boolean };
+export function useAtlas(user: Profile | null) {
+  const profile = user?.id || "",
+    account = user?.email || "",
+    storageKey = "library:" + (profile || "offline");
+  const mounted = useRef(true);
+  const gps = useRef({ trip: "", seq: 0 });
   const [state, render] = useState<State>(),
     [message, show] = useState(""),
     [error, setError] = useState(""),
     [status, statusText] = useState("Loading"),
-    [account, login] = useState(""),
+    [admin, setAdmin] = useState(false),
+    [shared, setShared] = useState<Shared[]>([]),
     [links, linkState] = useState<Record<string, Remote>>({}),
     [fixes, changeFixes] = useState<[number, number, string][]>([]),
     [guestRoom, setGuestRoom] = useState<string>();
@@ -54,10 +64,11 @@ export function useAtlas() {
     timer.current = window.setTimeout(() => show(""), 4800);
   };
   function save(s: State) {
+    if (!mounted.current) return;
     data.current = s;
     render(s);
     if (owner)
-      set("library", s, store)
+      set(storageKey, s, store)
         .then(() => {
           if (!account) statusText("Saved on device");
         })
@@ -66,7 +77,8 @@ export function useAtlas() {
   const syncRef = useRef<() => void>(() => {});
   syncRef.current = sync;
   async function sync() {
-    if (!cloud || role === "copy" || (owner && !account)) return;
+    if (!mounted.current || !cloud || role === "copy" || (owner && !account))
+      return;
     if (!navigator.onLine) {
       statusText("Offline");
       return;
@@ -79,9 +91,24 @@ export function useAtlas() {
     try {
       let current = data.current;
       if (owner && !current) return;
+      const delta = owner
+        ? await rpc("delta", { known: current!.rev, profile })
+        : null;
       const rows: Remote[] = owner
-        ? await rpc("list")
-        : [await rpc("read", { access_id: token, editing: role === "edit" })];
+        ? delta.rows
+        : [
+            await rpc("follow", {
+              access_id: token,
+              editing: role === "edit",
+              shared_id: sharedId,
+              known: current?.rev[current.active] || 0,
+            }),
+          ];
+      if (!mounted.current) return;
+      if (owner) {
+        setAdmin(delta.admin);
+        setShared(delta.shared);
+      }
       if (!owner && !rows[0]) {
         setGuestRoom(undefined);
         setError("This link has been disabled or is no longer valid.");
@@ -168,7 +195,8 @@ export function useAtlas() {
           statusText("Trip removed · export your edits");
           continue;
         }
-        const rev = await push(trip, before.rev[id] || 0);
+        if (!mounted.current) return;
+        const rev = await push(trip, before.rev[id] || 0, profile);
         const s = data.current!;
         const latest = s.trips.find((v) => v.id === id);
         if (!latest) continue;
@@ -180,9 +208,39 @@ export function useAtlas() {
           bases: { ...s.bases, [id]: dirty ? trip : undefined },
         });
       }
-      if (owner && rows.some((r) => r.id === current!.active && r.device))
-        changeFixes(await rpc("track", { trip_id: current.active }));
-      else changeFixes([]);
+      const active = current.active;
+      if (owner && rows.some((r) => r.id === active && r.device)) {
+        if (gps.current.trip !== active) {
+          gps.current = { trip: active, seq: 0 };
+          changeFixes([]);
+        }
+        const cursor = gps.current;
+        const added: [number, number, string, number][] = await rpc(
+          "positions",
+          { trip_id: active, after_seq: cursor.seq },
+        );
+        if (
+          added.length &&
+          gps.current === cursor &&
+          data.current?.active === active
+        ) {
+          cursor.seq = added.at(-1)![3];
+          changeFixes((prev) =>
+            [
+              ...prev,
+              ...added.map(([x, y, time]): [number, number, string] => [
+                x,
+                y,
+                time,
+              ]),
+            ].sort((a, b) => Date.parse(a[2]) - Date.parse(b[2])),
+          );
+        }
+      } else if (gps.current.trip) {
+        gps.current = { trip: "", seq: 0 };
+        changeFixes([]);
+      }
+
       statusText(
         Object.values(data.current?.reviews || {}).some(Boolean)
           ? "Review edits"
@@ -210,6 +268,7 @@ export function useAtlas() {
     }
   }
   useEffect(() => {
+    mounted.current = true;
     if (role === "copy") {
       try {
         save(starting(openSnapshot(token!)));
@@ -220,24 +279,43 @@ export function useAtlas() {
         );
       }
     } else if (owner) {
-      get<State>("library", store)
-        .then((s) => {
-          save(s || starting(example()));
-          statusText("Saved on device");
-        })
-        .catch(() => {
-          save(starting(example()));
-          statusText("Storage unavailable");
-        });
+      async function openLibrary() {
+        let library = await get<State>(storageKey, store);
+        if (!library) {
+          const legacy = await get<State>("library", store);
+          // Only the original administrator can inherit a pre-account cloud cache.
+          if (legacy && profile && cloud) {
+            try {
+              await rpc("invites");
+              if (
+                (await cloud.auth.getSession()).data.session?.user.id ===
+                profile
+              )
+                library = legacy;
+            } catch {
+              /* New accounts never inherit the previous user's cache. */
+            }
+          } else if (!profile && legacy && !Object.keys(legacy.rev).length)
+            library = legacy;
+        }
+        if (!mounted.current) return;
+        if (library) save(library);
+        else {
+          const initial = starting(example());
+          data.current = initial;
+          render(initial);
+        }
+        statusText("Saved on device");
+      }
+      openLibrary().catch(() => {
+        save(starting(example()));
+        statusText("Storage unavailable");
+      });
     } else if (!cloud)
       setError("This Atlas installation has no cloud connection.");
-    if (!cloud || !owner) return;
-    const {
-      data: { subscription },
-    } = cloud.auth.onAuthStateChange((_event, session) =>
-      login(session?.user.email || ""),
-    );
-    return () => subscription.unsubscribe();
+    return () => {
+      mounted.current = false;
+    };
   }, []);
   useEffect(() => {
     if (!cloud || role === "copy" || (owner && !account)) return;
@@ -245,7 +323,10 @@ export function useAtlas() {
       if (!document.hidden) void sync();
     };
     fn();
-    const id = setInterval(fn, 20000);
+    const id = setInterval(
+      fn,
+      owner && !links[state?.active || ""]?.device ? 60000 : 20000,
+    );
     window.addEventListener("online", fn);
     document.addEventListener("visibilitychange", fn);
     return () => {
@@ -253,7 +334,13 @@ export function useAtlas() {
       window.removeEventListener("online", fn);
       document.removeEventListener("visibilitychange", fn);
     };
-  }, [account, !!state, conflict, state?.active]);
+  }, [
+    account,
+    !!state,
+    conflict,
+    state?.active,
+    !!links[state?.active || ""]?.device,
+  ]);
   useEffect(() => {
     if (!state || !Object.values(state.dirty).some(Boolean)) return;
     const id = setTimeout(() => syncRef.current(), 50);
@@ -272,6 +359,7 @@ export function useAtlas() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsavedGuest, error]);
   function choose(t: Trip) {
+    gps.current = { trip: "", seq: 0 };
     save({ ...data.current!, active: t.id });
     changeFixes([]);
   }
@@ -305,6 +393,7 @@ export function useAtlas() {
       if (!account || !navigator.onLine)
         throw Error("Sign in and reconnect to remove this synced trip.");
       await rpc("delete", { trip_id: t.id });
+      void albumFiles({ cleanup: true }).catch(() => {});
       s = data.current!;
     }
     const trips = s.trips.filter((x) => x.id !== t.id);
@@ -377,6 +466,8 @@ export function useAtlas() {
     status,
     error,
     account,
+    admin,
+    shared,
     links: links[state?.active || ""],
     access,
     sync,
@@ -388,7 +479,9 @@ export function useAtlas() {
         (owner
           ? account &&
             trip &&
-            (links[trip.id]?.editor || links[trip.id]?.viewer)
+            (links[trip.id]?.editor ||
+              links[trip.id]?.viewer ||
+              links[trip.id]?.collaborators)
             ? links[trip.id].room
             : undefined
           : guestRoom)) ||

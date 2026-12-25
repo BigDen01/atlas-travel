@@ -2,7 +2,7 @@
 
 [Open the travel planner](https://bigden01.github.io/atlas-travel/) · [Report a problem](https://github.com/BigDen01/atlas-travel/issues)
 
-Plan a journey on a map, keep a travel journal and share an itinerary. Atlas is a single-owner, noncommercial web app. The public build can work entirely in a browser. People using separate browsers have separate local copies and no access to the owner's data. A private Supabase project enables sync and live links.
+Plan a journey on a map, keep a travel journal and share an itinerary. Atlas is a noncommercial travel planner with private, invite-only cloud accounts. The public build can work entirely in a browser. People using separate browsers have separate local copies and no access to the owner's data. A private Supabase project enables sync and live links.
 
 ## Appearance
 
@@ -26,7 +26,7 @@ Use the moon or sun in the header to switch themes. **Settings → Appearance** 
 Open **Photos & shared album** from a trip or the journal. Choose up to 20 photos at a time from the device or journal. Atlas makes compressed JPEG copies up to 1280 pixels on the longest side. Keep the originals separately.
 
 - **Save to synced folder** writes the selected copies to a directory you pick in a supported desktop browser. Select a shared Google Drive or OneDrive folder synced to the computer. The desktop client handles upload. On compatible devices, **Share to app** uses the system share sheet. **Download ZIP** works without either feature.
-- **Upload to shared album** stores photos in a separate private Supabase table for a synced trip. The owner and editor link holders can upload. Everyone with a live trip link can see and download album photos. Only the owner can remove them. Refresh the album to see new contributions. Each album holds up to 100 photos, subject to available project storage. Photos are loaded six at a time. Deleting a cloud trip deletes its album. Album copies are separate from journal photos and excluded from trip backup files. Disabling a link stops future access through that link. Other people may already have copies.
+- **Upload to shared album** stores new photos in a private Supabase Storage bucket for a synced trip. Older photos remain in their original private table. The owner and editor link holders can upload. Everyone with a live trip link can see and download album photos. Only the owner can remove them. Refresh the album to see new contributions. Each album holds up to 100 photos, subject to available project storage. Photos are loaded six at a time. Deleting a cloud trip deletes its album. Album copies are separate from journal photos and excluded from trip backup files. Disabling a link stops future access through that link. Other people may already have copies.
 
 ## Share
 
@@ -36,13 +36,20 @@ Open **Photos & shared album** from a trip or the journal. Choose up to 20 photo
 
 When cloud sync is configured, **Enable link** creates a live viewer or editor invitation. A viewer sees selected shared photos and saved itinerary updates. An editor can change the itinerary of that trip. Treat the unguessable editor link like a password. Only send it to collaborators you trust. Disable the link to revoke access for all holders of that link. Issue a new link to re-invite a smaller group. Owner-only notes and GPS are separate.
 
+### Invite people and share trips
+
+1. The original administrator opens **Settings → Invite people to Atlas**, enters an email and chooses **Create invitation**. Copy the link immediately and send it privately to that address yourself. Atlas sends no email and never displays that secret again. A new invitation to the same email invalidates the old one. Unused invitations can be canceled in Settings.
+2. The recipient opens the link while signed out, enters the exact invited email and creates a password. A link works once for seven days. **Anyone holding both the link and email can claim the account.** There is no additional inbox verification step. Use a verified private channel. Keep your password in a password manager. The built-in email service generally only delivers to project team members.
+3. Each member gets their own library, journal, travel wrap and GPS data. Under **Share → Share with Atlas members**, the trip owner grants or removes access by member email. Recipients open **My trips → Shared with me**. Account permissions and bearer links are independent. Disable links separately to fully revoke access. People may have saved copies.
+4. Signing out switches to a separate local library. To bring a signed-out trip into an account, export a backup and import it under **My trips**. The original administrator can inherit the pre-upgrade library. Offline data is separated by account ID in IndexedDB, and remains on disk for offline use. Use separate browser profiles on a shared computer. The operator of the hosting project has database-level access.
+
 ### Plan together
 
 Open a shared trip and select **Live** (the people icon on small screens) to see other sessions and choose a display name for this trip. Each open tab counts once. Names and presence labels are self-reported, so use the invitation controls to manage access. Changes appear after saving, with an editing indicator while a form is open. Drafts stay local. Snapshots and PDFs stay fixed.
 
 Atlas compares changes with the version you started from. Different fields merge automatically, including separate edits to one activity. For conflicting values, incompatible stop orders, or deleting something another person changed, **Review overlapping edits** lets you choose each value. Keep your editor tab open until it syncs, especially offline. Owner changes are saved on this device. Invited editors have an in-memory queue for the current tab only.
 
-A database trigger sends an empty refresh signal on commit. Clients re-read through the normal access-checked functions and check periodically (20 seconds) and on reconnect in case a signal was missed. The owner and valid link holders receive a random room ID separate from the trip ID and credentials. Revoking a link rotates the room. Supabase Broadcast and Presence use public topics with unguessable names, not authenticated identities. Anyone who knows the current topic could observe or imitate presence and request refreshes. No trip document, draft, GPS data, invitation key or email is sent in these messages. The presence payload includes a display name, role and editing target (a stop UUID or form type). Only validated database calls can read or change an itinerary.
+A database trigger sends an empty refresh signal on commit. Clients re-read through the normal access-checked functions and check periodically (60 seconds for personal libraries, 20 seconds for shared views or active GPS) and on reconnect in case a signal was missed. The owner and valid link holders receive a random room ID separate from the trip ID and credentials. Revoking a link rotates the room. Supabase Broadcast and Presence use public topics with unguessable names, not authenticated identities. Anyone who knows the current topic could observe or imitate presence and request refreshes. No trip document, draft, GPS data, invitation key or email is sent in these messages. The presence payload includes a display name, role and editing target (a stop UUID or form type). Only validated database calls can read or change an itinerary.
 
 ## Run locally
 
@@ -50,9 +57,18 @@ Use Node.js 22.12 or newer and npm. Run `npm ci`, then `npm run dev`. Run `npm t
 
 ## Cloud setup
 
-Use a new Supabase Free project. Avoid paid upgrades and turn off public signups in **Authentication**. Create exactly one confirmed user for the owner in **Authentication → Users**, using a unique password. Run [setup.sql](supabase/setup.sql) once in that project's SQL editor. It binds the application to that user. No other user can create cloud trips. The private schema must stay outside the exposed schemas.
+Use a new Supabase Free project. Avoid paid upgrades and turn off public signups in **Authentication**. Create exactly one confirmed user for the owner in **Authentication → Users**, using a unique password. Run [setup.sql](supabase/setup.sql) once in that project's SQL editor. It binds the application to that user. This is the only administrator. The private schema must stay outside the exposed schemas.
 
-Run [collaboration.sql](supabase/collaboration.sql) after setup to enable live collaboration. For existing installations run only that migration. It requires Supabase Realtime with Broadcast and Presence available on public topics. Do not add the private trips table to a public replication feed. Without Realtime the periodic sync still works.
+Run [collaboration.sql](supabase/collaboration.sql) after setup to enable live collaboration. Skip migrations already applied. It requires Supabase Realtime with Broadcast and Presence available on public topics. Do not add the private trips table to a public replication feed. Without Realtime the periodic sync still works.
+
+Apply [accounts.sql](supabase/accounts.sql), [enrollment.sql](supabase/enrollment.sql) and [media.sql](supabase/media.sql) in that order, once. Keep **Allow new users to sign up** off. Deploy both Supabase functions from this project using the dashboard or CLI.
+
+```sh
+supabase functions deploy atlas-join --no-verify-jwt
+supabase functions deploy atlas-media --no-verify-jwt
+```
+
+These endpoints validate the single-use invitation or the caller's trip access internally. Keep service credentials exclusively in the function runtime. Atlas creates the private **atlas-albums** bucket on the first upload. Keep the bucket private with no public policies. Downloads use 90-second signed URLs. File removal queues cleanup, retried by later uploads if interrupted. The in-app meter shows the database size and registered album bytes, with a conservative 900 MB album budget. Check the Supabase dashboard for total storage, traffic and other quotas. No paid plan or external SMTP provider is required. The free tier has usage limits.
 
 Set the Auth Site URL and an allowed redirect URL to the exact published address, including the trailing slash. The built-in email service must be able to reach your owner address. Create a local **.env.production.local** with the Supabase project URL and its browser-safe publishable key.
 
@@ -61,7 +77,7 @@ VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
 VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
 ```
 
-Never put a secret or service-role key in a Vite variable. Build and publish again. Open **Settings** and sign in with your Atlas owner email and password. Once signed in, choose **Set your Atlas password** to update it. For email access, choose **Use an email link instead** and open only the newest link in the same browser and profile that requested it. Repeated requests can invalidate old links and hit the email rate limit. Check **Synced**. Existing local trips upload on sign-in. The sample stays local until edited. For a live test, use a fictional trip, open a viewer link in another browser, edit through a separate editor link, then disable both. Verify a private note never appears in the shared view. Photos are stored as compressed images in the database with trip records. Free project storage is finite, so keep images small, export backups, and monitor usage in Supabase. Inactive free projects can pause. Restore them in the Supabase dashboard if links stop updating.
+Never put a secret or service-role key in a Vite variable. Build and publish again. Open **Settings** and sign in with your Atlas owner email and password. Once signed in, choose **Set your Atlas password** to update it. For email access, choose **Use an email link instead** and open only the newest link in the same browser and profile that requested it. Repeated requests can invalidate old links and hit the email rate limit. Check **Synced**. Signed-out trips stay local. The sample stays local until edited. For a live test, use a fictional trip, open a viewer link in another browser, edit through a separate editor link, then disable both. Verify a private note never appears in the shared view. Journal photos remain compressed in personal trip records. Idle sync requests omit unchanged trip documents and GPS sync fetches only new fixes. Free project storage is finite, so keep images small, export backups, and monitor usage in Supabase. Inactive free projects can pause. Restore them in the Supabase dashboard if links stop updating.
 
 ## Recording
 
