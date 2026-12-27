@@ -30,6 +30,7 @@ const labels: Record<string, string> = {
   day: "Day",
   route: "Transport",
   note: "Private note",
+  publicNote: "Public notes",
   booking: "Booking",
   text: "Journal",
 };

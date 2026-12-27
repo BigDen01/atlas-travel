@@ -824,7 +824,7 @@ export function ActivityForm({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        save(x);
+        save({ ...x, publicNote: x.publicNote?.trim() || undefined });
       }}
     >
       <label>
@@ -861,6 +861,20 @@ export function ActivityForm({
           />
         </label>
       </div>
+      <label>
+        Public notes <small>Optional</small>
+        <textarea
+          rows={3}
+          value={x.publicNote ?? ""}
+          placeholder="Meeting point, what to bring, ticket instructions…"
+          aria-describedby="activityNoteHint"
+          onChange={(e) => X({ ...x, publicNote: e.target.value })}
+        />
+      </label>
+      <small id="activityNoteHint">
+        Anyone who can see the itinerary can read these notes, including in PDFs
+        and printed copies.
+      </small>
       <button className="primary" disabled={!x.name.trim()}>
         <Check />
         Save activity

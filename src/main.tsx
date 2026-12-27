@@ -889,6 +889,12 @@ function App({ user }: { user: Profile | null }) {
                         <X />
                       </button>
                     )}
+                    {x.publicNote && (
+                      <p className="activityNote">
+                        <Users size={14} aria-label="Public notes" />
+                        <span>{x.publicNote}</span>
+                      </p>
+                    )}
                   </div>
                 ))}
               {canEdit && (
@@ -1231,7 +1237,9 @@ function App({ user }: { user: Profile | null }) {
             changeStop(
               {
                 ...originalStop,
-                items: [...originalStop.items.filter((v) => v.id !== x.id), x],
+                items: item
+                  ? originalStop.items.map((v) => (v.id === x.id ? x : v))
+                  : [...originalStop.items, x],
               },
               original,
             );
@@ -1494,10 +1502,10 @@ function App({ user }: { user: Profile | null }) {
       body = (
         <div className="stack">
           <p>
-            Share the itinerary, dates, and planned routes. Private notes,
-            booking references, journal text, and GPS tracks stay on your side.
-            Everyone with a live link can see the shared album. Editors can add
-            photos.
+            Share the itinerary, dates, routes and public activity notes.
+            Personal notes, booking references, journal text, and GPS tracks
+            stay on your side. Everyone with a live link can see the shared
+            album. Editors can add photos.
           </p>
           <button
             className="primary"
@@ -1527,8 +1535,8 @@ function App({ user }: { user: Profile | null }) {
             {pending ? "Preparing…" : "Download itinerary PDF"}
           </button>
           <small>
-            Includes the route map, travel details and activities. No Atlas
-            account is needed to read the file.
+            Includes the route map, travel details, activities and public notes.
+            No Atlas account is needed to read the file.
           </small>
           <button
             className="outline"
@@ -1916,6 +1924,9 @@ function App({ user }: { user: Profile | null }) {
                     " · " +
                     fmt(dateAt(t.date, days(t, i) + x.day))}{" "}
                 {x.time} {x.name}
+                {x.publicNote && (
+                  <span className="printedNote">{x.publicNote}</span>
+                )}
               </p>
             ))}
           </article>

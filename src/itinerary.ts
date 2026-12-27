@@ -270,6 +270,16 @@ export async function itinerary(trip: Trip, lines: Line[]) {
         (a, b) =>
           a.day - b.day || (a.time || "99").localeCompare(b.time || "99"),
       );
+    async function activity(label: string, note?: string, saved = false) {
+      if (note) await space(34);
+      await paragraph(label, 58, saved ? 11 : 12, body, saved ? muted : ink);
+      if (note) {
+        for (const line of note.split(/\r?\n/)) {
+          await paragraph(line, 74, 11, body, muted);
+        }
+        y += 4;
+      }
+    }
     for (const act of activities.filter(
       (a) => a.day >= 0 && a.day <= s.nights,
     )) {
@@ -277,10 +287,13 @@ export async function itinerary(trip: Trip, lines: Line[]) {
         await dayHeading(start + act.day);
         await paragraph(s.name, 42, 13, bold, pine);
       }
-      await paragraph((act.time || "Any time") + "   ·   " + act.name, 58);
+      await activity(
+        (act.time || "Any time") + "   ·   " + act.name,
+        act.publicNote,
+      );
     }
     for (const act of activities.filter((a) => a.day < 0 || a.day > s.nights))
-      await paragraph("Saved idea   ·   " + act.name, 58, 11, body, muted);
+      await activity("Saved idea   ·   " + act.name, act.publicNote, true);
     y += 9;
   }
   const pages = pdf.getPages();

@@ -41,6 +41,7 @@ export type Item = {
   name: string;
   time: string;
   day: number;
+  publicNote?: string;
   xy?: XY;
 };
 export type Stop = Place & {
@@ -238,6 +239,12 @@ export function validTrip(v: any): v is Trip {
         s.xy.every(Number.isFinite) &&
         modes.includes(s.mode) &&
         Array.isArray(s.items) &&
+        s.items.every(
+          (item: Item) =>
+            item &&
+            (item.publicNote === undefined ||
+              typeof item.publicNote === "string"),
+        ) &&
         Number.isInteger(s.nights) &&
         s.nights >= 0 &&
         s.nights <= 365,
