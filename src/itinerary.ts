@@ -1,7 +1,15 @@
-import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import {
+  PDFDocument,
+  PDFHexString,
+  rgb,
+  type PDFFont,
+  type PDFPage,
+} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import {
   type Trip,
+  type Item,
+  activityLinks,
   colors,
   days,
   dateAt,
@@ -137,13 +145,40 @@ export async function itinerary(trip: Trip, lines: Line[]) {
     n = 12,
     f = body,
     color = ink,
+    link?: URL,
   ) {
     const max = 550 - x;
+    // Encode the URL once, including when the text wraps over several lines.
+    const uri =
+      link &&
+      PDFHexString.of(
+        Array.from(new TextEncoder().encode(link.href), (byte) =>
+          byte.toString(16).padStart(2, "0"),
+        ).join(""),
+      );
     let line = "";
     async function flush() {
       if (!line) return;
       await space(n + 5);
       await text(line, x, y + n, n, f, color);
+      if (uri) {
+        const right = x + width(line, f, n);
+        const baseline = 842 - y - n;
+        page.drawLine({
+          start: { x, y: baseline - 2 },
+          end: { x: right, y: baseline - 2 },
+          color: hex(color),
+          thickness: 0.5,
+        });
+        const annotation = pdf.context.obj({
+          Type: "Annot",
+          Subtype: "Link",
+          Rect: [x, baseline - 3, right, baseline + n],
+          Border: [0, 0, 0],
+          A: { S: "URI", URI: uri },
+        });
+        page.node.addAnnot(pdf.context.register(annotation));
+      }
       y += n + 5;
       line = "";
     }
@@ -270,15 +305,19 @@ export async function itinerary(trip: Trip, lines: Line[]) {
         (a, b) =>
           a.day - b.day || (a.time || "99").localeCompare(b.time || "99"),
       );
-    async function activity(label: string, note?: string, saved = false) {
-      if (note) await space(34);
+    async function activity(label: string, item: Item, saved = false) {
+      const note = item.publicNote,
+        links = activityLinks(item);
+      if (note || links.length) await space(34);
       await paragraph(label, 58, saved ? 11 : 12, body, saved ? muted : ink);
       if (note) {
         for (const line of note.split(/\r?\n/)) {
           await paragraph(line, 74, 11, body, muted);
         }
-        y += 4;
       }
+      for (const link of links)
+        await paragraph(link.href, 74, 10, body, pine, link);
+      if (note || links.length) y += 4;
     }
     for (const act of activities.filter(
       (a) => a.day >= 0 && a.day <= s.nights,
@@ -287,13 +326,10 @@ export async function itinerary(trip: Trip, lines: Line[]) {
         await dayHeading(start + act.day);
         await paragraph(s.name, 42, 13, bold, pine);
       }
-      await activity(
-        (act.time || "Any time") + "   ·   " + act.name,
-        act.publicNote,
-      );
+      await activity((act.time || "Any time") + "   ·   " + act.name, act);
     }
     for (const act of activities.filter((a) => a.day < 0 || a.day > s.nights))
-      await activity("Saved idea   ·   " + act.name, act.publicNote, true);
+      await activity("Saved idea   ·   " + act.name, act, true);
     y += 9;
   }
   const pages = pdf.getPages();

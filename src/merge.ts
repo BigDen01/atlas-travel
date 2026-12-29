@@ -31,6 +31,7 @@ const labels: Record<string, string> = {
   route: "Transport",
   note: "Private note",
   publicNote: "Public notes",
+  publicLinks: "Public links",
   booking: "Booking",
   text: "Journal",
 };

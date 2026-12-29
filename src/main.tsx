@@ -60,6 +60,7 @@ import {
   type Item,
   type Place,
   type Mode,
+  activityLinks,
   days,
   fmt,
   dateAt,
@@ -895,6 +896,24 @@ function App({ user }: { user: Profile | null }) {
                         <span>{x.publicNote}</span>
                       </p>
                     )}
+                    {activityLinks(x).map((url) => (
+                      <a
+                        key={url.href}
+                        className="activityLink"
+                        href={url.href}
+                        title={url.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <ExternalLink aria-hidden="true" />
+                        <span dir="ltr">
+                          {url.host +
+                            (url.pathname === "/" ? "" : url.pathname) +
+                            url.search +
+                            url.hash}
+                        </span>
+                      </a>
+                    ))}
                   </div>
                 ))}
               {canEdit && (
@@ -1502,7 +1521,7 @@ function App({ user }: { user: Profile | null }) {
       body = (
         <div className="stack">
           <p>
-            Share the itinerary, dates, routes and public activity notes.
+            Share the itinerary, dates, routes, public activity notes and links.
             Personal notes, booking references, journal text, and GPS tracks
             stay on your side. Everyone with a live link can see the shared
             album. Editors can add photos.
@@ -1535,8 +1554,8 @@ function App({ user }: { user: Profile | null }) {
             {pending ? "Preparing…" : "Download itinerary PDF"}
           </button>
           <small>
-            Includes the route map, travel details, activities and public notes.
-            No Atlas account is needed to read the file.
+            Includes the route map, travel details, activities, public notes and
+            links. No Atlas account is needed to read the file.
           </small>
           <button
             className="outline"
@@ -1927,6 +1946,16 @@ function App({ user }: { user: Profile | null }) {
                 {x.publicNote && (
                   <span className="printedNote">{x.publicNote}</span>
                 )}
+                {activityLinks(x).map((url) => (
+                  <a
+                    className="printedNote"
+                    href={url.href}
+                    key={url.href}
+                    rel="noreferrer"
+                  >
+                    {url.href}
+                  </a>
+                ))}
               </p>
             ))}
           </article>

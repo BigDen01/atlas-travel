@@ -21,8 +21,10 @@ import {
   CalendarDays,
   Globe2,
   ChevronRight,
+  Plus,
 } from "lucide-react";
 import {
+  activityUrl,
   modes,
   uid,
   fmt,
@@ -810,7 +812,7 @@ export function ActivityForm({
   day: number;
   save: (x: Item) => void;
 }) {
-  const [x, X] = useState<Item>(
+  const [x, setItem] = useState<Item>(
     () =>
       old || {
         id: uid(),
@@ -820,11 +822,35 @@ export function ActivityForm({
         xy: place?.xy,
       },
   );
+  const [links, setLinks] = useState(
+    old?.publicLinks?.length ? old.publicLinks : [""],
+  );
+  const [invalid, setInvalid] = useState<number>();
+  const linkFields = useRef<HTMLDivElement>(null);
+  function updateLinks(next: string[]) {
+    setInvalid(undefined);
+    setLinks(next);
+  }
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        save({ ...x, publicNote: x.publicNote?.trim() || undefined });
+        const urls = new Set<string>();
+        for (const [i, value] of links.entries()) {
+          if (!value.trim()) continue;
+          const url = activityUrl(value);
+          if (!url) {
+            setInvalid(i);
+            linkFields.current?.querySelectorAll("input")[i]?.focus();
+            return;
+          }
+          urls.add(url.href);
+        }
+        save({
+          ...x,
+          publicNote: x.publicNote?.trim() || undefined,
+          publicLinks: urls.size ? [...urls] : undefined,
+        });
       }}
     >
       <label>
@@ -834,7 +860,7 @@ export function ActivityForm({
           autoFocus
           value={x.name}
           placeholder="Museum, café, train…"
-          onChange={(e) => X({ ...x, name: e.target.value })}
+          onChange={(e) => setItem({ ...x, name: e.target.value })}
         />
       </label>
       <div className="two">
@@ -842,7 +868,7 @@ export function ActivityForm({
           Plan for
           <select
             value={x.day}
-            onChange={(e) => X({ ...x, day: +e.target.value })}
+            onChange={(e) => setItem({ ...x, day: +e.target.value })}
           >
             <option value="-1">Saved for later</option>
             {Array.from({ length: stop.nights + 1 }, (_, i) => (
@@ -857,7 +883,7 @@ export function ActivityForm({
           <input
             type="time"
             value={x.time}
-            onChange={(e) => X({ ...x, time: e.target.value })}
+            onChange={(e) => setItem({ ...x, time: e.target.value })}
           />
         </label>
       </div>
@@ -868,12 +894,75 @@ export function ActivityForm({
           value={x.publicNote ?? ""}
           placeholder="Meeting point, what to bring, ticket instructions…"
           aria-describedby="activityNoteHint"
-          onChange={(e) => X({ ...x, publicNote: e.target.value })}
+          onChange={(e) => setItem({ ...x, publicNote: e.target.value })}
         />
       </label>
+      <div className="activityLinksForm" ref={linkFields}>
+        <label htmlFor="activityLink0">
+          Public links <small>Optional</small>
+        </label>
+        {links.map((value, i) => (
+          <div className="activityLinkRow" key={i}>
+            <input
+              id={"activityLink" + i}
+              inputMode="url"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="Website or booking link"
+              aria-label={"Website or booking link " + (i + 1)}
+              aria-describedby={
+                invalid === i
+                  ? "linkError activityNoteHint"
+                  : "activityNoteHint"
+              }
+              aria-invalid={invalid === i}
+              value={value}
+              onChange={(e) =>
+                updateLinks(
+                  links.map((link, j) => (j === i ? e.target.value : link)),
+                )
+              }
+            />
+            {(links.length > 1 || value) && (
+              <button
+                type="button"
+                className="icon danger"
+                aria-label={"Remove link " + (i + 1)}
+                onClick={() =>
+                  updateLinks(
+                    links.length === 1 ? [""] : links.filter((_, j) => j !== i),
+                  )
+                }
+              >
+                <X />
+              </button>
+            )}
+          </div>
+        ))}
+        {invalid !== undefined && (
+          <small role="alert" id="linkError">
+            Enter a web address like https://example.com/tickets for link{" "}
+            {invalid + 1}.
+          </small>
+        )}
+        <button
+          className="addActivityLink"
+          type="button"
+          onClick={() => {
+            updateLinks([...links, ""]);
+            requestAnimationFrame(() =>
+              linkFields.current
+                ?.querySelectorAll("input")
+                [links.length]?.focus(),
+            );
+          }}
+        >
+          <Plus /> Add another link
+        </button>
+      </div>
       <small id="activityNoteHint">
-        Anyone who can see the itinerary can read these notes, including in PDFs
-        and printed copies.
+        Anyone with the itinerary can see these notes and links, including in
+        PDFs and printouts. Avoid links that give access to your reservation.
       </small>
       <button className="primary" disabled={!x.name.trim()}>
         <Check />

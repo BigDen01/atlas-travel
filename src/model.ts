@@ -42,8 +42,31 @@ export type Item = {
   time: string;
   day: number;
   publicNote?: string;
+  publicLinks?: string[];
   xy?: XY;
 };
+
+// Links can also arrive through a shared plan or an imported backup.
+export function activityUrl(raw: string): URL | undefined {
+  if (typeof raw !== "string") return;
+  const value = raw.trim();
+  if (!value || /[\s\\]/.test(value)) return;
+  const absolute = /^https?:\/\/[^/]/i.test(value);
+  if (!absolute && /^[a-z][a-z\d+.-]*:|^\//i.test(value)) return;
+  try {
+    const url = new URL(absolute ? value : "https://" + value);
+    if (url.username || url.password || !url.hostname.includes(".")) return;
+    return url;
+  } catch {
+    return;
+  }
+}
+
+export function activityLinks(item: Item): URL[] {
+  if (!Array.isArray(item.publicLinks)) return [];
+  return item.publicLinks.map(activityUrl).filter((url) => url !== undefined);
+}
+
 export type Stop = Place & {
   id: string;
   mode: Mode;
@@ -243,7 +266,10 @@ export function validTrip(v: any): v is Trip {
           (item: Item) =>
             item &&
             (item.publicNote === undefined ||
-              typeof item.publicNote === "string"),
+              typeof item.publicNote === "string") &&
+            (item.publicLinks === undefined ||
+              (Array.isArray(item.publicLinks) &&
+                item.publicLinks.every((link) => !!activityUrl(link)))),
         ) &&
         Number.isInteger(s.nights) &&
         s.nights >= 0 &&

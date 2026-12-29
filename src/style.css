@@ -1097,6 +1097,43 @@ details > * {
 .item .icon {
   width: 29px;
 }
+.activityLinksForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.activityLinkRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.activityLinkRow input {
+  min-width: 0;
+}
+.addActivityLink {
+  justify-self: start;
+  font-size: 14px;
+  color: var(--green);
+  min-height: 32px;
+  gap: 5px;
+}
+.activityLink {
+  display: flex;
+  flex-basis: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+.activityLink svg {
+  flex: none;
+}
+.activityLink span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 #activityNoteHint {
   margin-top: -9px;
   line-height: 1.4;
